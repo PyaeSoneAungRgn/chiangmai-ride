@@ -1,0 +1,273 @@
+import * as THREE from 'three';
+import { City, Path, F, HILL } from './city.js';
+import { World, clamp, mix, smooth, rand } from './world.js';
+import { SIGHTS } from './sights.js';
+import { MapView } from './map.js';
+import { Build, scooterBody, scooterFront, wheel, songthaew, car, tuktuk, scooterTraffic } from './models.js';
+import { Sound } from './audio.js';
+import { begin, shared, shiny, skyLight, cloudTexture, Picture } from './real.js';
+
+const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
+const low = touch || (navigator.hardwareConcurrency || 8) <= 4;
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('doi-suthep-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('doi-suthep-' + k, JSON.stringify(v)); return true; } catch { return false; } } };
+const COLORS = [['Sky', '#3f9fb5'], ['Red', '#c8322b'], ['Mango', '#f0a92b'], ['Jade', '#2f8a66'], ['Cream', '#efe3c6']], KMH = 3.6, CRUISE = 50 / KMH, TOP = 85 / KMH;
+const st = { mode: 'load', s: 0, off: 0, rel: 0, v: 0, lean: 0, roll: 0, bar: 0, fork: 0, stop: null, yaw: 0, pitch: 0, color: store.get('color', 0), photos: store.get('photos', {}), time: 0, day: .12, dayWay: 1, km: 0, route: null, hold: 0 };
+const keys = {}, sound = new Sound(); sound.on = store.get('sound', true);
+let picture, paint, renderer, scene, cam, city, world, map, bike, sun, hemi, sky, head, warm, crown, traffic = [], path;
+
+const SKY = [ // from a clear morning to dusk
+  { t: 0, top: '#2f62a6', mid: '#7fa9d2', low: '#dfe3de', fog: '#c3d0d8', sun: '#ffe6c0', si: 3.6, hi: 1.2, hs: '#a9c4e8', hg: '#6a6450', cl: '#fff8ea', cs: '#9aa7ba' },
+  { t: .5, top: '#2f62a6', mid: '#84abd0', low: '#e2e2d6', fog: '#c6cfd2', sun: '#ffe8c8', si: 3.6, hi: 1.2, hs: '#a9c4e8', hg: '#6a6450', cl: '#fff8ea', cs: '#9aa7ba' },
+  { t: .7, top: '#3a66a6', mid: '#a9b9c6', low: '#f2d6a4', fog: '#d2c3a8', sun: '#ffd39c', si: 3.2, hi: 1.15, hs: '#b0c0dc', hg: '#786a54', cl: '#fff0d2', cs: '#a49da2' },
+  { t: .86, top: '#3a4f8e', mid: '#cf9a92', low: '#f79a60', fog: '#b98d84', sun: '#ff9d66', si: 2.1, hi: 1.45, hs: '#a6a8d4', hg: '#7c6864', cl: '#ffc59a', cs: '#7d6a84' },
+  { t: 1, top: '#1a2454', mid: '#5b5190', low: '#d9705f', fog: '#514f80', sun: '#c98aa0', si: .7, hi: 1.6, hs: '#7f8cd0', hg: '#5a5878', cl: '#d98a80', cs: '#43406e' },
+].map(k => { const o = { ...k }; for (const n of ['top', 'mid', 'low', 'fog', 'sun', 'hs', 'hg', 'cl', 'cs']) o[n] = new THREE.Color(k[n]); return o; });
+const C1 = new THREE.Color();
+function light(t) {
+  let i = 0; while (i < SKY.length - 2 && SKY[i + 1].t < t) i++; const a = SKY[i], b = SKY[i + 1], k = clamp((t - a.t) / (b.t - a.t), 0, 1), l = n => C1.copy(a[n]).lerp(b[n], k), u = sky.material.uniforms;
+  u.top.value.copy(l('top')); u.mid.value.copy(l('mid')); u.low.value.copy(l('low')); scene.fog.color.copy(l('fog')); u.fog.value.copy(scene.fog.color); sun.color.copy(l('sun')); hemi.color.copy(l('hs')); hemi.groundColor.copy(l('hg')); sun.intensity = mix(a.si, b.si, k); hemi.intensity = mix(a.hi, b.hi, k) * 1.4; u.glow.value = 1 - t * .55; u.stars.value = smooth(.88, 1, t); u.cl.value.copy(l('cl')); u.cs.value.copy(l('cs')); sunAt(t); u.sun.value.copy(SUN); shared.day.value = Math.min(1, sun.intensity / 3); paint.envMapIntensity = .25 + .75 * shared.day.value; world.wet.userData.sky.value.copy(l('mid')).lerp(C1.copy(a.low).lerp(b.low, k), .45);
+  const n = smooth(.6, .95, t); world.night(n); head.intensity = n * 260; warm.intensity = n * 170; crown.intensity = n * 1500; return n;
+}
+function setup() {
+  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !low, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1.5 : 1.75)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+  scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#c3d0d8', .00015); cam = new THREE.PerspectiveCamera(58, 1, .3, 18000);
+  begin(); paint = shiny(skyLight(renderer)); picture = new Picture(renderer, scene, cam, !low);
+  hemi = new THREE.HemisphereLight('#cfe3ee', '#b99a72', 1.2); sun = new THREE.DirectionalLight('#ffd49a', 2.6); scene.add(hemi, sun, sun.target);
+  if (!low) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 420 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .12; }
+  sky = new THREE.Mesh(new THREE.SphereGeometry(14000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, fog: { value: new THREE.Color() }, sun: { value: SUN.clone() }, glow: { value: 1 }, stars: { value: 0 }, cl: { value: new THREE.Color() }, cs: { value: new THREE.Color() }, clouds: { value: cloudTexture(renderer) } },
+    vertexShader: 'varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec3 d; uniform vec3 top,mid,low,fog,sun,cl,cs; uniform float glow,stars; uniform sampler2D clouds;
+      float h(vec3 p){ return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5); }
+      float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(vec3(i,1.)),h(vec3(i+vec2(1,0),1.)),f.x),mix(h(vec3(i+vec2(0,1),1.)),h(vec3(i+vec2(1,1),1.)),f.x),f.y); }
+      void main(){ vec3 n=normalize(d); float y=n.y; vec3 c=mix(low,mid,smoothstep(.02,.2,y)); c=mix(c,top,smoothstep(.14,.62,y)); c=mix(fog,c,smoothstep(-.02,.09,y));
+        float s=max(dot(n,normalize(sun)),0.); c+=mix(cl,vec3(1.,.72,.4),.4)*(pow(s,8.)*.16+pow(s,300.)*.9)*glow; c+=vec3(1.,.93,.8)*smoothstep(.99955,.9998,s)*3.*glow;
+        if(y>.03){ vec2 q=n.xz/(y+.12)*vec2(.55,1.6); float v=ns(q*2.)*.55+ns(q*4.3)*.3+ns(q*9.)*.15; c=mix(c,mix(mid,cl,.6),smoothstep(.5,.9,v)*.22*smoothstep(.03,.16,y)); }
+        if(y>0.&&y<.75){ vec2 k=texture2D(clouds,vec2(atan(n.x,n.z)/6.28318+.5,y/.75)).rg; vec3 cc=mix(cs,cl,smoothstep(.15,.85,k.g)); cc=mix(cc,mix(low,fog,.4),smoothstep(.10,.0,y)*.75); c=mix(c,cc,k.r*smoothstep(.0,.08,y)); }
+        vec3 g=floor(n*190.); c+=step(.9975,h(g))*stars*smoothstep(.15,.5,y)*.8; gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` })); sky.frustumCulled = false; scene.add(sky);
+  head = new THREE.SpotLight('#ffe3b0', 0, 60, .5, .7, 1.4); warm = new THREE.PointLight('#ffb45e', 0, 60, 1.5); crown = new THREE.PointLight('#ffc061', 0, 90, 1.4); scene.add(head, head.target, warm, crown);
+  addEventListener('resize', size); size();
+}
+const SUN = new THREE.Vector3(.62, .55, -.2).normalize(), PATH = [[0, .62, .55, -.2], [.35, .45, .75, -.1], [.6, -.3, .75, .25], [.8, -.6, .38, .45], [1, -.62, .16, .5]];
+function sunAt(t) { let i = 0; while (i < PATH.length - 2 && PATH[i + 1][0] < t) i++; const a = PATH[i], b = PATH[i + 1], k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1); SUN.set(mix(a[1], b[1], k), mix(a[2], b[2], k), mix(a[3], b[3], k)).normalize(); } // morning behind the rider, evening over the mountain
+function size() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = baseFov(); cam.updateProjectionMatrix(); map?.draw(); }
+const baseFov = () => innerWidth < innerHeight ? 70 : 56;
+function makeBike() {
+  if (bike) { scene.remove(bike.root); bike.root.traverse(o => o.geometry?.dispose()); }
+  const col = COLORS[st.color][1], m = paint, mk = f => { const b = new Build(true); f(b); const o = new THREE.Mesh(b.geo(), m); o.castShadow = true; return o; };
+  const root = new THREE.Group(), tilt = new THREE.Group(), front = new THREE.Group(), body = mk(b => scooterBody(b, col)), fr = mk(b => scooterFront(b, col)), w1 = mk(b => wheel(b)), w2 = mk(b => wheel(b));
+  // the front assembly turns about the headstock
+  front.position.set(0, 0, .55); fr.position.z = -.55; w1.position.set(0, .26, .23); front.add(fr, w1); w2.position.set(0, .26, -.58); tilt.add(body, front, w2); root.add(tilt); root.rotation.order = 'YXZ'; scene.add(root); bike = { root, tilt, front, w1, w2 };
+}
+// ---- the road ahead. The path always reaches well past what the rider can see.
+const NEAR = 720, wayOk = (e, way) => way > 0 || !(city.f[e] & F.ONE);
+function pick(X, p) { // where to go at a junction when the rider says nothing: the planned way, or straight on
+  if (!X.length) return null; const r = st.route; if (r && r.i < r.steps.length) { const s = r.steps[r.i], o = X.find(o => o.e === s.e); if (o) { if (++r.i >= r.steps.length) r.goal = path.plan.length; return o; } if (r.i) r.lost = true; } return X[0];
+}
+function grow() { path.extend(st.s + NEAR, pick); path.keep = st.s + 2; }
+function setPath(e, way, along, off, at) { path = new Path(city, e, way, along); st.s = clamp(path.s0, 2, Math.max(2, path.L - 6)); if (at) st.s = Math.max(.5, path.project(at.x, at.z, path.s0, 40).s); path.keep = st.s; grow(); st.off = off ?? path.laneOff(st.s, 'moto'); st.last = -1; }
+function snapTo(x, z, hx, hz) { // the road nearest to a point, on the legal side
+  const n = city.nearRoad(x, z, 1500, e => city.c[e] < 6 && !(city.f[e] & F.SHUT) && city.len[e] > 12) || city.nearRoad(x, z, 4000); if (!n) return null; n.way = city.f[n.e] & F.ONE ? 1 : hx === undefined ? (city.c[city.E ? n.e : 0] >= 0 && exitsOut(n.e, 1) >= exitsOut(n.e, -1) ? 1 : -1) : n.dx * hx + n.dz * hz >= 0 ? 1 : -1; return n;
+}
+const exitsOut = (e, way) => { const v = way > 0 ? city.b[e] : city.a[e]; return city.deg[v] > 1 ? 1 : 0; };
+const here = () => { const it = path.item(st.s); return { e: it.e, way: it.way, along: clamp(it.way > 0 ? st.s - it.s0 : city.len[it.e] - (st.s - it.s0), 0, city.len[it.e]) }; };
+// the next junction where there is something to choose
+function junction() {
+  for (let i = 0; i < path.plan.length; i++) { const p = path.plan[i]; if (p.s1 < st.s + 1 || !p.exits) continue; if (p.s1 - st.s > 34 + st.v * 5.5) return null; const all = p.exits.filter(o => o.e === p.out || (Math.cos(o.turn) > -.9 && !(city.f[o.e] & F.SHUT) && (city.c[o.e] < 6 || city.c[p.e] > 5 || (city.n[o.e] >= 0 && city.len[o.e] > 30)) && (city.len[o.e] > 22 || city.deg[city.far(o.e, p.node)] > 1))); if (all.length < 2) continue;
+    const L = all.filter(o => o.turn < -.42), R = all.filter(o => o.turn > .42), out = all.find(o => o.e === p.out), best = (A) => A.find(o => o === out) || A[0]; return { i, p, d: p.s1 - st.s, left: best(L), right: best(R), ahead: all.find(o => Math.abs(o.turn) <= .42), out }; } return null;
+}
+function choose(o, j = junction()) { // turn here instead
+  if (!j || !o || !path.canTurn(j.i)) return false; if (o.e === j.p.out) return true; path.turnTo(j.i, o); if (st.route) reroute(j.i + 1); grow(); return true;
+}
+function nudge(side) { const j = junction(); if (!j) return; const cur = !j.out ? 0 : j.out.turn < -.42 ? -1 : j.out.turn > .42 ? 1 : 0, o = cur === -side && j.ahead ? j.ahead : side < 0 ? j.left : j.right; if (o && choose(o, j)) sound.tick?.(); }
+// ---- directions
+function reroute(i) { // from the end of road i to the same destination
+  const r = st.route; if (!r) return; path.trim(i); const p = path.plan[i], q = city.route({ e: p.e, way: p.way, along: p.way > 0 ? 0 : city.len[p.e] }, r.to); if (!q) { st.route = null; toast('No road goes there from here'); return; } r.steps = q.steps; r.i = 0; r.lost = false; r.goal = q.steps.length ? -1 : i;
+}
+function goTo(place) { // place: {x, z, name}
+  const n = city.nearRoad(place.x, place.z, 900, e => !(city.f[e] & F.SHUT) && city.c[e] < 7) || city.nearRoad(place.x, place.z, 5000); if (!n) return null; const to = { e: n.e, along: n.along, x: n.x, z: n.z }; st.route = { to, place, steps: [], i: 0 }; let i = path.plan.findIndex(p => p.s1 > st.s + 26 + st.v * st.v / 9); if (i < 0) i = path.plan.length - 1; if (!path.canTurn(i) && i < path.plan.length - 1) i++;
+  const p = path.plan[i], ahead = city.route({ e: p.e, way: p.way, along: p.way > 0 ? 0 : city.len[p.e] }, to), h = here(); if (st.v < 4 || st.mode !== 'ride') { const back = wayOk(h.e, -h.way) && city.route({ e: h.e, way: -h.way, along: h.along }, to); if (back && (!ahead || back.length + 250 < ahead.length + p.s1 - st.s)) { setPath(h.e, -h.way, h.along, -st.off, path.pos(st.s, 0, {})); snap = true; i = 0; } }
+  reroute(i); grow(); if (st.route) store.set('to', null); return st.route;
+}
+function guide() { // the next turn on the planned way
+  const r = st.route; if (!r) return null; let left = 0; const P = path.plan; if (r.lost) { const i = P.findIndex(p => p.s1 > st.s + 26 + st.v * st.v / 9); reroute(Math.max(0, i)); grow(); if (!st.route) return null; }
+  const last = r.i >= r.steps.length ? r.goal : -1; if (P[last]?.e === r.to.e) { const p = P[last], D = p.s0 + (p.way > 0 ? r.to.along : city.len[p.e] - r.to.along); left = D - st.s; if (left < 6 || last < P.indexOf(path.item(st.s))) { if (left > -120) { toast('You’re at ' + r.place.name); sound.chime(); } st.route = null; return null; } } else { left = P.at(-1).s1 - st.s; for (let k = r.i; k < r.steps.length; k++) left += k === r.steps.length - 1 ? 0 : city.len[r.steps[k].e]; left += r.to.along * .5; }
+  let turn = null; for (let i = 0; i < P.length - 1; i++) { const p = P[i]; if (p.s1 < st.s || !p.exits) continue; const o = p.exits.find(o => o.e === p.out); if (o && Math.abs(o.turn) > .5 && p.exits.length > 1) { turn = { d: p.s1 - st.s, dir: o.turn < 0 ? -1 : 1, name: city.title(o.e) }; break; } } return { left, turn: turn && turn.d < left ? turn : null, mins: Math.max(1, Math.round(left / 11 / 60)) };
+}
+// ---- other people on the road. They keep left, stay in their own lane and never touch the rider.
+const KINDS = [b => songthaew(b), b => scooterTraffic(b, '#2f6fb0', '#e8e3d8'), b => scooterTraffic(b, '#c8322b', '#f2c14e'), b => car(b, '#c9ced2'), b => tuktuk(b), b => scooterTraffic(b, '#f0a92b', '#3d6ea8'), b => car(b, '#7f8a94')], SMALL = [1, 2, 5];
+const small = t => SMALL.includes(t.kind), wideOf = t => small(t) ? .85 : 1.45; // how close the bike may pass, middle to middle
+function makeTraffic() {
+  const list = low ? [0, 1, 3, 2, 5, 6] : [0, 1, 3, 2, 4, 5, 6, 1]; st.rand = rand(99); const geos = new Map(); for (const k of list) { if (!geos.has(k)) { const b = new Build(true); KINDS[k](b); const g = b.geo(); g.computeBoundingBox(); geos.set(k, g); } const g = geos.get(k), m = new THREE.Mesh(g, paint); m.castShadow = true; m.rotation.order = 'YXZ'; m.visible = false; scene.add(m); traffic.push({ m, kind: k, len: g.boundingBox.max.z - g.boundingBox.min.z, path: null, s: 0, off: 0, now: 0, x: 0, z: 0, wait: 0 }); }
+}
+function spawn(t, first) {
+  const R = st.rand, i = traffic.indexOf(t); t.path = null; t.m.visible = false; const it = path.item(st.s), hill = P.y > HILL + 6; if (hill && i > 1) return; let e, way, along;
+  if (i % 2 === 0 || hill) { const s = st.s + (hill ? 380 + R() * 260 : first ? 90 + R() * 420 : 300 + R() * 330), q = path.item(s); if (s > path.L - 40) return; e = q.e; way = q.way; along = clamp(way > 0 ? s - q.s0 : city.len[e] - (s - q.s0), 0, city.len[e]); if ((R() < .5 || hill) && wayOk(e, -way)) way = -way; } // on the rider's own road
+  else { const a = R() * 6.3, d = 170 + R() * 170, x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, n = city.nearRoad(x, z, 60, e => city.c[e] < 6 && !(city.f[e] & F.SHUT)); if (!n) return; e = n.e; along = n.along; way = city.f[e] & F.ONE || R() < .5 ? 1 : -1; }
+  if (city.c[e] > 5 || city.c[e] === 5 && [0, 4].includes(t.kind)) return; const p = new Path(city, e, way, along); t.path = p; t.s = p.s0; carWay(t); const q = p.pos(t.s, 0, {}); if (Math.hypot(q.x - P.x, q.z - P.z) < (first ? 60 : 130) || traffic.some(o => o !== t && o.path && Math.hypot(o.x - q.x, o.z - q.z) < 22)) { t.path = null; return; }
+  t.v = [15, 14, 13, 12, 10.5, 8.5][city.c[e]] * (hill ? .75 : .86) * (.88 + R() * .22) * (small(t) ? .95 : 1); t.now = t.v; t.off = p.laneOff(t.s, small(t) ? 'moto' : 'car'); t.dodge = 0; t.beside = false; t.m.visible = true; t.x = q.x; t.z = q.z; t.y = q.y;
+}
+const carWay = t => t.path.extend(t.s + 90, X => { const A = X.filter(o => city.c[o.e] < 6 && !(city.f[o.e] & F.SHUT) && Math.cos(o.turn) > -.7); if (!A.length) return null; return st.rand() < .72 ? A[0] : A[st.rand() * A.length | 0]; });
+const TP = {}, PR = {};
+function moveTraffic(dt) {
+  st.passing = false; const nodes = new Map(), mine = new Set(); for (const p of path.plan) { if (p.s1 > st.s - 8 && p.s1 < st.s + 60) nodes.set(p.node, p.s1); if (p.s1 > st.s - 8 && p.s0 < st.s + 80) mine.add(p.e); } st.jam = st.mode === 'ride' && st.v < .6 && !keys.down && !path.done ? (st.jam || 0) + dt : 0; const riding = st.mode === 'ride'; let tries = 0;
+  for (const t of traffic) {
+    if (!t.path) { if (tries++ < 1) spawn(t); continue; } const p = t.path, dx = t.x - P.x, dz = t.z - P.z, dist = Math.hypot(dx, dz), fwd = dx * P.dx + dz * P.dz; if (dist > 760 || (fwd < -60 && dist > 260) || p.done && t.s > p.L - 6) { if (dist > 60) { spawn(t); continue; } }
+    carWay(t); let v = t.v; const len = t.len / 2 + 1.25, wide = wideOf(t), bend = Math.max(Math.abs(p.curve(t.s + 6)), Math.abs(p.curve(t.s + 14 + t.now))); v = Math.min(v, Math.max(3.4, Math.sqrt(3.2 / Math.max(bend, .004)))); if (p.done) v = Math.min(v, Math.max(0, (p.L - 6 - t.s) * .6));
+    const hx = p.pos(t.s, 0, TP).dx, hz = TP.dz; if (P.y > HILL + 6 && hx * P.dx + hz * P.dz > .3 && fwd > 0 && !st.gas) v = Math.max(v, 16); // on the mountain, locals ride on ahead
+    for (const o of traffic) if (o !== t && o.path) { const ox = o.x - t.x, oz = o.z - t.z, f = ox * hx + oz * hz; if (f > 0 && f < 15 && Math.abs(-ox * hz + oz * hx) < 1.6 && o.hx * hx + o.hz * hz > .4) v = Math.min(v, o.now * .92); }
+    let near = dist < 95 && Math.abs(t.y - P.y) < 3.2, g = 0, side = 9, dir = 0;
+    if (near) {
+      const c = p.project(P.x, P.z, t.s, 60), cg = c.s - t.s, cs = Math.abs(c.off - t.off - t.dodge), same = hx * P.dx + hz * P.dz; if (riding && cg > 0 && cs < wide + (same > .85 || same < -.85 ? 0 : 1.1) && c.d < 9 && !(st.jam > 2.5 && same < .4)) v = Math.min(v, same > .4 ? Math.max(0, st.v + (cg - len - 2) * .5) : Math.max(0, (cg - len - 8) * .3)); // nobody runs into the rider
+      if (!riding && cg > -3 && cg < 45 && Math.abs(c.off - t.off) < wide + .2) t.aim = c.off - Math.sign(c.off || 1) * 2.8 - t.off; else if (cg < -len - 1 || cg > 45 || riding) t.aim = 0;
+      const q = p.item(t.s), sq = nodes.get(q.node); if (sq !== undefined && !mine.has(q.e) && !(st.jam > 2.5)) { const dn = q.s1 - t.s - path.half(sq) - 3.5, dr = sq - st.s; if (dn > -1 && dn < 26 && dr > -7 && dr < 48) v = Math.min(v, Math.sqrt(5 * Math.max(0, dn))); } // gives way at junctions
+      const r = path.project(t.x, t.z, st.s, 100); g = r.s - st.s; side = Math.abs(r.off - st.off); st.pr = r; dir = same > .45 ? 1 : same < -.45 ? -1 : 0; if (Math.abs(r.off) > path.half(r.s) + 2.5 || r.d > 14) near = false; t.ro = r.off;
+    } else t.aim = 0;
+    t.now += clamp(v - t.now, -7 * dt, 2.5 * dt); t.s += t.now * dt; t.dodge += ((t.aim || 0) - t.dodge) * Math.min(1, 2.2 * dt); t.off += clamp((p.laneOff(t.s, small(t) ? 'moto' : 'car') - t.off) * 2.2, -1.9, 1.9) * dt;
+    if (dist < 9 && riding && Math.abs(t.y - P.y) < 3) { // a last bit of elbow room: the vehicle makes way when the two would touch
+      const f = -dx * hx - dz * hz, l = dx * hz - dz * hx, w = (small(t) ? .7 : 1.2) + .3; if (Math.abs(f) < t.len / 2 + 1 && Math.abs(l) < w) { t.dodge -= (Math.sign(l) || 1) * Math.min(w - Math.abs(l), 5.5 * dt); if (f > 0) t.now = Math.max(0, t.now - 9 * dt); }
+    }
+    p.pos(t.s, t.off + t.dodge, TP); t.x = TP.x; t.y = TP.y; t.z = TP.z; t.hx = TP.dx; t.hz = TP.dz; t.m.position.set(TP.x, TP.y, TP.z); t.m.rotation.set(-Math.atan(TP.slope), TP.head, 0);
+    if (!near || !riding) { t.beside = near && Math.abs(g) < len + .5; continue; }
+    if (dir > 0 && g > -len - 2 && g < 24 && side < 4) st.passing = true;
+    if (dir === 0) { if (g > 0 && side < t.len / 2 + 1.1) { const cap = Math.sqrt(9 * Math.max(0, g - 3.4)); if (st.v > cap) st.v = Math.max(cap, st.v - 11 * dt); } continue; }
+    if (side < wide) { // the bike eases down behind a vehicle in its lane and can never touch it
+      if (dir > 0 && g > 0 && !t.beside) { const cap = t.now + Math.sqrt(6 * Math.max(0, g - len - 3)); if (st.v > cap) st.v = Math.max(cap, st.v - 9 * dt); if (g < len - .8) t.beside = true; else if (g < len) { st.v = Math.min(st.v, t.now * .9); st.s = Math.min(st.s, st.pr.s - len); } }
+      else if (Math.abs(g) < len && (t.beside || g <= 0)) { const e = Math.sign(st.off - t.ro) || 1; st.off += e * Math.min(wide - side, 7 * dt); if (st.rel * e < 0) st.rel *= Math.exp(-8 * dt); }
+      if (dir < 0 && g > 0 && !t.beside) { const cap = 2 + Math.sqrt(9 * Math.max(0, g * .7 - len - 2)); if (st.v > cap) st.v = Math.max(cap, st.v - 11 * dt); if (g < 20) st.off -= 1.8 * dt; if (g < len + .6) { st.v = Math.min(st.v, 1); t.now = 0; if (g < len) st.s -= Math.min(.05, len - g); } }
+    } t.beside = Math.abs(g) < len + .5 && (side >= wide || t.beside);
+  }
+}
+// ---- Steering is a real bike made friendly. The bars first tip the bike over (countersteering) and the lean is what turns it. The rider
+// picks a direction across the road; the bike finds the lean for it, holds most of every bend by itself and straightens up when let go.
+const HOLD = .86, REACH = 3.2, STRAIGHT = 2.0, EDGE = .9, G = 9.8, LEAN = .74, BASE = 1.3, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), Q = {}, edgeOf = s => Math.max(.7, path.half(s) - .4);
+function steerInput() { let v = (keys.right ? 1 : 0) - (keys.left ? 1 : 0); if (!v && st.drag) v = st.drag; if (!v) for (const g of navigator.getGamepads?.() || []) if (g && Math.abs(g.axes[0]) > .12) v = (g.axes[0] - Math.sign(g.axes[0]) * .12) / .88; return clamp(v, -1, 1); }
+const lane = (s, off) => { const c = path.laneOff(s, 'car'), m = path.laneOff(s, 'moto'), one = city.f[path.edge(s)] & F.ONE; if (one) { const o = -path.half(s) + (path.half(s) + c) * 2 + 2; return [m, c, Math.min(o, path.half(s) - 1.2)].reduce((a, b) => Math.abs(b - off) < Math.abs(a - off) ? b : a); } const side = off > .3 ? -1 : 1, d = Math.abs(off); return side * (Math.abs(d + c) < Math.abs(d + m) ? c : m); };
+function turn(dt) { // returns how fast the bike turns, + to the right
+  const v = Math.max(st.v, .1), roll = smooth(3, 7, v), i = steerInput(); st.bar += clamp(i - st.bar, -5 * dt, 5 * dt);
+  const c = path.curve(st.s + v * .22), road = c * v * Math.cos(st.rel) / Math.max(.4, 1 - c * st.off), into = Math.max(0, st.bar * Math.sign(c)), hold = mix(HOLD, 1, smooth(.035, .065, Math.abs(c)));
+  const W = edgeOf(st.s), room = e => Math.max(0, W - e * st.off - .15) / (v * EDGE), bend = smooth(.004, .014, Math.abs(c)), rest = st.passing ? 0 : clamp((lane(st.s, st.off) - st.off) * .55 / v, -.05, .05) * (1 - Math.min(1, Math.abs(st.bar) * 3)) * (1 - bend), aim = clamp(st.bar * clamp(REACH / v, .1, .3) + rest, -room(-1), room(1)), pullBy = mix(STRAIGHT, 2.4, Math.min(1, Math.abs(st.bar) * 1.5));
+  const turnBy = road * mix(hold, 1, Math.min(1, into * 1.5)) + (aim - st.rel) * (Math.abs(st.rel) > .02 && st.rel > room(1) || -st.rel > room(-1) ? 2.8 : pullBy), slow = clamp(turnBy, -v * .42, v * .42);
+  const want = clamp(Math.atan(turnBy * v / G), -LEAN, LEAN) * roll + Math.atan(slow * v / G) * (1 - roll); st.roll += ((want - st.lean) * 58 - st.roll * 13.5) * dt; st.lean += st.roll * dt;
+  const rate = mix(slow, G * Math.tan(st.lean) / Math.max(v, 3), roll); st.counter = st.roll * .2 * roll; st.fork = clamp(Math.atan(BASE * rate / Math.max(v, 1)) * 1.6 - st.counter, -.55, .55); return rate - st.roll * .035 * roll;
+}
+function ride(dt) {
+  const gas = keys.up ? 1 : 0, br = keys.down ? 1 : 0, W = edgeOf(st.s); let want, rate = 0;
+  if (st.mode === 'uturn') { uturn(dt); return; }
+  if (st.mode === 'stopping') {
+    const d = st.stopAt - st.s; want = d > .3 ? Math.min(Math.max(st.v, 2), Math.sqrt(2 * 6 * Math.max(0, d)) + .35) : 0; st.v += clamp(want - st.v, -9 * dt, 3 * dt); st.off += clamp(-(path.half(st.s) - .9) - st.off, -2.2 * dt, 2.2 * dt); st.rel *= Math.exp(-4 * dt); if (st.v < .3 && d < .8) { st.v = 0; arrive(); }
+  } else {
+    let safe = 99; for (const a of [.3, .8, 1.4, 2.1, 3]) { const d = st.v * a, cv = Math.abs(path.curve(st.s + d)); safe = Math.min(safe, Math.sqrt(4 / Math.max(cv, .004) + 2 * 4 * Math.max(0, d - st.v * .3))); }
+    const e = path.edge(st.s), cl = city.c[e]; safe *= gas ? 1.2 : 1; want = br ? 0 : gas ? TOP : cl > 5 ? Math.min(CRUISE, 30 / KMH) : cl > 4 ? Math.min(CRUISE, 40 / KMH) : CRUISE; want = Math.min(want, Math.max(4.6, safe));
+    if (path.done) { const d = path.L - 5 - st.s; want = Math.min(want, Math.sqrt(Math.max(0, d) * 7)); if (d < 1.2 && st.v < 1.2) { st.end = (st.end || 0) + dt; if (st.end > .7) { toast(edgeOfMap() ? 'This is the edge of the map' : 'The road ends here'); turnRound(true); return; } } } else st.end = 0;
+    st.v += clamp(want - st.v, (br ? -8 : -6) * dt, (gas ? 3.9 : 2.4) * dt); if (br && st.v < .2) st.v = 0; rate = turn(dt); st.off += Math.sin(st.rel) * st.v * dt; steerTurn(dt);
+    st.rub = Math.max(0, (st.rub || 0) - dt * 4); if (Math.abs(st.off) > W) { const e = Math.sign(st.off); if (Math.abs(st.off) - W > .6) st.off -= e * Math.min(Math.abs(st.off) - W, 3 * dt); else st.off = e * W; if (st.rel * e > 0) { if (path.half(st.s + 3) >= path.half(st.s - 3) - .1) { st.rub = 1; if (st.v > 5) st.v = Math.max(5, st.v - (5 + 40 * Math.abs(Math.sin(st.rel))) * dt); } st.rel *= Math.exp(-7 * dt); } }
+  }
+  const h0 = path.pos(st.s, 0, Q).head, k = st.mode === 'ride' ? Math.max(.45, 1 - path.curve(st.s) * st.off) : 1, ds = st.v * Math.cos(st.rel) / k * dt; st.s = Math.min(st.s + ds, path.L - 3); st.km += st.v * dt / 1000; st.gas = gas;
+  if (st.mode === 'ride') st.rel = clamp(st.rel + wrap(path.pos(st.s, 0, Q).head - h0) + rate * dt, -1.2, 1.2); // the road bends away underneath a bike that isn't steered
+}
+const edgeOfMap = () => { const x = P.x, z = P.z; return x < city.x0 + 400 || x > city.x1 - 400 || z < city.z0 + 400 || z > city.z1 - 400; };
+function steerTurn(dt) { // keep steering towards a side road just before it, and the bike takes it
+  const i = steerInput(), side = Math.abs(i) > .55 ? Math.sign(i) : 0; if (!side || side !== st.holdSide) { st.hold = 0; st.holdSide = side; return; } st.hold += dt; const j = junction(); if (!j || j.d > 12 + st.v * 1.9 || st.passing) return; const atEdge = side < 0 ? st.off < -edgeOf(st.s) + 1.6 : st.off > 0, o = side < 0 ? j.left : j.right; if (o && o.e !== j.p.out && st.hold > (atEdge ? .3 : .75)) { if (choose(o, j)) st.hold = -2; }
+}
+function turnRound(force) { // a U-turn into the lane on the other side
+  if (st.mode !== 'ride' || st.u) return; const it = path.item(st.s); if (!force && !wayOk(it.e, -it.way)) { toast('This is a one-way street'); return; } if (st.v > 5) { st.wantU = true; return; } st.wantU = false; const h = here(), next = new Path(city, h.e, -h.way, h.along), to = -next.laneOff(next.s0, 'moto'), c = (st.off + to) / 2; st.u = { a: 0, c, r: (to - st.off) / 2, s: st.s, h, R: Math.max(1.7, Math.abs(to - st.off) / 2) }; st.mode = 'uturn'; st.rel = 0;
+}
+function uturn(dt) { const u = st.u; st.v += clamp(3.6 - st.v, -8 * dt, 4 * dt); u.a = Math.min(Math.PI, u.a + st.v / u.R * dt); st.off = u.c - u.r * Math.cos(u.a); st.s = Math.min(u.s + Math.sin(u.a) * u.R * .9, path.L - .5); st.rel = u.a; st.lean += (.28 * Math.sin(u.a) - st.lean) * Math.min(1, 7 * dt); st.fork = .4 * Math.sin(u.a); if (u.a >= Math.PI) { const off = -st.off; st.mode = 'ride'; st.u = null; st.rel = 0; st.end = 0; setPath(u.h.e, -u.h.way, u.h.along, off, path.pos(u.s, 0, {})); if (st.route) reroute(0), grow(); ui(); } }
+const P = {}, Pc = {}, vA = new THREE.Vector3(), vB = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3(), camPos = new THREE.Vector3(), camLook = new THREE.Vector3(); let snap = true;
+function placeBike(dt) {
+  path.pos(st.s, st.off, P); const c = path.curve(st.s + 2); if (st.mode !== 'ride' && st.mode !== 'uturn') { st.lean += (clamp(c * st.v * st.v * .085, -.62, .62) - st.lean) * (1 - Math.exp(-6 * dt)); st.roll = st.bar = 0; st.fork = clamp(c * 1.6, -.6, .6); }
+  bike.root.position.set(P.x, P.y, P.z); bike.root.rotation.set(-Math.atan(P.slope), P.head - st.rel, 0); bike.tilt.rotation.z = st.mode === 'photo' ? .1 : st.lean; bike.front.rotation.y = st.mode === 'photo' ? .35 : -st.fork; bike.w1.rotation.x += st.v * dt / .26; bike.w2.rotation.x += st.v * dt / .26;
+  if (!calm) bike.tilt.position.y = Math.sin(st.time * 21) * Math.min(.006, st.v * .0006) + (st.rub || 0) * Math.sin(st.time * 47) * .02;
+}
+function camera(dt) {
+  if (st.mode === 'photo') photoCam(eye, look);
+  else if (st.mode === 'menu') { const a = calm ? .6 : .6 + Math.sin(st.time * .08) * .25; vA.set(P.dx, 0, P.dz); eye.set(P.x, P.y + 1.5, P.z).addScaledVector(vA, -5.6 * Math.cos(a)); eye.x += P.dz * 5.6 * Math.sin(a) * -1; eye.z += -P.dx * 5.6 * Math.sin(a) * -1; look.set(P.x, P.y + 1.75, P.z).addScaledVector(vA, 5); if (innerWidth > 720) { eye.x += P.dz * 1.9; eye.z -= P.dx * 1.9; look.x += P.dz * 4.4; look.z -= P.dx * 4.4; } else { look.y -= 2.7; eye.x += P.dz * .7; eye.z -= P.dx * .7; look.x += P.dz * .4; look.z -= P.dx * .4; } }
+  else { // a steady camera: it stays level behind the bike and follows the general line of the road, never the lean or the small steering moves
+    const a = path.pos(Math.max(0, st.s - 6), 0, Pc), ax = a.x, az = a.z, ay = a.y, b = path.pos(Math.min(path.L - 1, st.s + 24), 0, Pc); let y = Math.hypot(b.x - ax, b.z - az) > 6 ? Math.atan2(b.x - ax, b.z - az) : P.head, up = clamp((b.y - ay) / 30, -.2, .2); if (st.mode === 'uturn') y = P.head - st.rel;
+    if (snap) { st.camYaw = y; st.camUp = up; } st.camYaw += clamp(wrap(y - st.camYaw) * (1 - Math.exp(-2.4 * dt)), -1.35 * dt, 1.35 * dt); st.camUp += (up - st.camUp) * (1 - Math.exp(-2 * dt));
+    const fx = Math.sin(st.camYaw), fz = Math.cos(st.camYaw); eye.set(P.x - fx * 6.6, P.y + 2.7 - st.camUp * 5, P.z - fz * 6.6); eye.y = Math.max(eye.y, world.groundH(eye.x, eye.z) + 1.5); look.set(P.x + fx * 12, P.y + 1.1 + st.camUp * 10, P.z + fz * 12);
+  }
+  const riding = st.mode === 'ride' || st.mode === 'stopping' || st.mode === 'uturn', k = snap ? 1 : 1 - Math.exp(-(riding ? 9 : 2.6) * dt); snap = false; camPos.lerp(eye, k); camLook.lerp(look, k); cam.position.copy(camPos); cam.lookAt(camLook);
+  const f = baseFov() + (st.mode === 'photo' ? 0 : st.v * .1); if (Math.abs(f - cam.fov) > .05) { cam.fov += (f - cam.fov) * Math.min(1, 3 * dt); cam.updateProjectionMatrix(); } sky.position.copy(cam.position);
+}
+function photoCam(e, l) {
+  const m = st.stop; let dx, dz; if (m.face) { [dx, dz] = m.face; } else if (m.x === undefined || Math.hypot(m.x - P.x, m.z - P.z) < 3) { dx = P.dx; dz = P.dz; } else { dx = m.x - P.x; dz = m.z - P.z; if (m.id === 'temple') { dx += Math.sin(m.ry) * -30; dz += Math.cos(m.ry) * -30; } }
+  const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L; const tallView = innerWidth < innerHeight, a = st.yaw + (tallView ? .1 : m.face ? .24 : .3), c = Math.cos(a), s = Math.sin(a), ux = dx * c - dz * s, uz = dx * s + dz * c, D = tallView ? 7.8 : 5.6;
+  e.set(P.x - ux * D, P.y + (m.face ? 4.3 : 1.55) + st.pitch * 3.4, P.z - uz * D); e.y = Math.max(e.y, world.groundH(e.x, e.z) + .7); l.set(P.x + dx * 12, P.y - (tallView ? 2.6 : 0) + (m.face ? .1 : clamp(1.4 + (m.tall || 0) * 12 / (L + 12) * .62, 1.6, 7)), P.z + dz * 12);
+}
+// ---- photo stops
+function sightHere() { let best = null, bd = 1e9; for (const m of SIGHTS) { const d = Math.hypot(m.x - P.x, m.z - P.z) - (m.pad || 0) * .5; if (d < (m.build ? 75 : 110) && d < bd) { bd = d; best = m; } } return best; }
+function pull(m) { st.stop = m; st.stopAt = Math.min(path.L - 4, st.s + st.v * st.v / 12 + 2.5); st.mode = 'stopping'; st.wantU = false; ui(); }
+function arrive() { st.mode = 'photo'; st.yaw = st.pitch = 0; const m = st.stop; $('stopTh').textContent = m.th || ''; $('stopName').textContent = m.name; $('stopNote').textContent = m.note || ''; $('shot').textContent = st.photos[m.id] ? 'Take another photo' : 'Take photo'; sound.chime(); ui(); }
+function shoot() {
+  picture.draw(); const v = $('view'), c = document.createElement('canvas'), W = 480, H = 360; c.width = W; c.height = H; const r = Math.max(W / v.width, H / v.height); c.getContext('2d').drawImage(v, (W - v.width * r) / 2, (H - v.height * r) / 2, v.width * r, v.height * r); const m = st.stop;
+  st.photos[m.id] = m.free ? { src: c.toDataURL('image/jpeg', .74), name: m.name } : c.toDataURL('image/jpeg', .74); const free = Object.keys(st.photos).filter(k => k.startsWith('p:')); while (free.length > 12) delete st.photos[free.shift()]; const saved = store.set('photos', st.photos); sound.shutter(); if (!calm) { $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }
+  $('thumb').src = m.free ? st.photos[m.id].src : st.photos[m.id]; $('thumb').hidden = false; $('shot').textContent = 'Take another photo'; toast(saved ? 'Saved to your album' : 'In your album until you close this page');
+}
+let tt; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2600); }
+// ---- interface
+function ui() { document.body.dataset.mode = st.mode === 'uturn' ? 'ride' : st.mode; $('thumb').hidden = true; if (st.mode !== 'photo') sound.hush(st.mode === 'menu' || st.paused); }
+const far = d => d > 950 ? (d / 1000).toFixed(d > 9950 ? 0 : 1) + ' km' : Math.max(10, Math.round(d / 10) * 10) + ' m', set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+function plate(id, o, j) { const b = $(id); b.hidden = !o; if (!o) return; set(id + 'Name', city.title(o.e)); b.classList.toggle('on', o.e === j.p.out); set(id + 'Far', far(j.d)); }
+function hud() {
+  $('speed').textContent = Math.round(st.v * KMH); const e = path.edge(st.s), n = city.name(e); set('road', city.title(e)); set('roadTh', n?.[1] && n[1] !== n[0] ? n[1] : '');
+  const j = st.mode === 'ride' ? junction() : null; plate('left', j?.left, j); plate('right', j?.right, j); const h = st.mode === 'ride' && sightHere(); $('pull').hidden = !h; if (h) set('pullName', h.name);
+  if (st.time - (st.navT || -9) > .2) { st.navT = st.time; const g = guide(); $('nav').hidden = !g; if (g) { $('arrow').style.transform = g.turn ? `rotate(${g.turn.dir * 90}deg)` : ''; set('navFar', g.turn ? far(g.turn.d) : 'Straight on'); set('navRoad', g.turn ? g.turn.name : city.title(e)); set('navTo', `${st.route.place.name}, ${far(g.left)}, ${g.mins} min`); } }
+  if (st.time - (st.miniT || -9) > .1) { st.miniT = st.time; map.mini($('mini'), me()); compass(); } if (st.time - (st.saveT || 0) > 5) { st.saveT = st.time; const q = here(); store.set('at', [Math.round(P.x), Math.round(P.z), +P.dx.toFixed(2), +P.dz.toFixed(2)]); void q; }
+}
+function compass() { // the small map turns with the rider, so the needle keeps pointing north
+  const a = 180 - me().head * 180 / Math.PI, k = Math.round(a / 45); $('needle').setAttribute('transform', `rotate(${(-a).toFixed(1)})`); set('facing', ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(k % 8 + 8) % 8]);
+}
+const me = () => ({ x: P.x, z: P.z, head: P.head - st.rel, v: st.v, path, s: st.s, route: st.route });
+function openPanel(id) { for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== id; $('shade').hidden = !id || id === 'bigmap'; st.paused = !!id; if (id) $('toast').classList.remove('on'); sound.hush(!!id); if (id === 'album') album(); if (id === 'bigmap') map.open(me()); if (id && id !== 'bigmap') $(id).querySelector('button')?.focus({ preventScroll: true }); if (id === 'pause') clock(); }
+function album() { const A = SIGHTS.filter(m => st.photos[m.id]).map(m => [m.name, st.photos[m.id]]), B = Object.entries(st.photos).filter(([k]) => k.startsWith('p:')).map(([, p]) => [p.name, p.src]), all = [...A, ...B]; $('albumLead').textContent = all.length ? `${A.length} of ${SIGHTS.length} famous places photographed.` : 'No photos yet. Stop at a famous place, or press Photo anywhere on the road.'; const g = $('grid'); g.textContent = ''; all.forEach(([n, src], i) => { const f = document.createElement('figure'), im = new Image(); im.src = src; im.alt = 'Your photo at ' + n; const c = document.createElement('figcaption'); c.textContent = n; f.append(im, c); f.style.setProperty('--r', [-1.2, .8, -.5, 1.3][i % 4] + 'deg'); g.append(f); }); }
+function clock() { const T = [0, .5, .86, 1]; document.querySelectorAll('[data-day]').forEach((b, i) => b.setAttribute('aria-pressed', T.reduce((a, t, k) => Math.abs(t - st.day) < Math.abs(T[a] - st.day) ? k : a, 0) === i)); }
+let jump = 0; async function rideFrom(x, z, hx, hz) { // put the bike on the road nearest to a point, once the streets there are built
+  const n = snapTo(x, z, hx, hz); if (!n) { toast('No road there'); return false; } const my = ++jump; $('hop').hidden = false; st.paused = true; await new Promise(r => setTimeout(r, 30)); try { await world.settle(n.x, n.z, p => { $('hopFill').style.width = p * 100 + '%'; }); } catch { $('hop').hidden = true; if (my === jump) { st.paused = false; toast('That part of the map didn’t load. Try again.'); } return false; } if (my !== jump) return false; $('hop').hidden = true;
+  st.route = null; st.u = null; st.wantU = false; setPath(n.e, n.way, n.along); st.rel = st.lean = st.roll = st.bar = st.v = 0; st.mode = 'ride'; snap = true; path.pos(st.s, st.off, P); traffic.forEach(t => { t.path = null; t.m.visible = false; }); traffic.forEach(t => { for (let i = 0; i < 6 && !t.path; i++) spawn(t, true); }); openPanel(null); sound.start(); ui(); return true;
+}
+function setDay(t) { st.day = t; st.dayWay = t >= 1 ? -1 : 1; clock(); }
+function bind() {
+  const K = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (st.paused) openPanel(st.mode === 'menu' ? null : null); else if (st.mode === 'ride' || st.mode === 'photo') openPanel('pause'); return; } if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey) return; if (e.code === 'KeyN' && !e.repeat && !$('bigmap').hidden) { openPanel(null); return; } if (st.paused) return; if (K[e.code] && st.mode !== 'menu') { keys[K[e.code]] = 1; e.preventDefault(); } if ((e.code === 'Space' || e.code === 'KeyF') && !e.repeat && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); action(); } if (e.repeat) return; if (e.code === 'KeyM') toggleSound(); if (e.code === 'KeyN') openPanel('bigmap'); if (st.mode === 'ride') { if (e.code === 'KeyQ') nudge(-1); if (e.code === 'KeyE') nudge(1); if (e.code === 'KeyR') turnRound(); if (e.code === 'KeyP') freePhoto(); } });
+  addEventListener('keyup', e => { if (K[e.code]) keys[K[e.code]] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (st.mode === 'ride' && !st.paused) openPanel('pause'); sound.ctx?.suspend(); } else sound.ctx?.resume(); });
+  for (const b of document.querySelectorAll('[data-k]')) { const k = b.dataset.k, up = () => { keys[k] = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys[k] = 1; b.classList.add('on'); }); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('contextmenu', e => e.preventDefault()); }
+  const at = store.get('at', null); $('miniBtn').onclick = $('mapBtn').onclick = () => openPanel('bigmap'); $('start').onclick = () => { if (at) rideFrom(...at); else rideFrom(...GATE); hello(); }; if (at) { $('start').textContent = 'Keep riding'; $('fresh').hidden = false; $('fresh').onclick = () => { rideFrom(...GATE); hello(); }; }
+  $('albumBtn').onclick = $('album2').onclick = () => openPanel('album'); $('map2').onclick = () => openPanel('bigmap'); $('menuBtn').onclick = () => openPanel('pause'); $('resume').onclick = () => openPanel(null); $('around').onclick = () => turnRound(); $('photoBtn').onclick = freePhoto; $('navEnd').onclick = () => { st.route = null; $('nav').hidden = true; }; $('left').onclick = () => { const j = junction(); if (j) choose(j.left?.e === j.p.out && j.ahead ? j.ahead : j.left, j); }; $('right').onclick = () => { const j = junction(); if (j) choose(j.right?.e === j.p.out && j.ahead ? j.ahead : j.right, j); };
+  $('home').onclick = () => { openPanel(null); st.mode = 'menu'; st.v = 0; snap = true; ui(); }; for (const b of document.querySelectorAll('.x')) b.onclick = () => openPanel(null); $('shade').onclick = () => openPanel(null); $('pull').onclick = action; $('go').onclick = () => { st.mode = 'ride'; ui(); }; $('shot').onclick = shoot; $('soundBtn').onclick = toggleSound; for (const b of document.querySelectorAll('[data-day]')) b.onclick = () => setDay(+b.dataset.day);
+  $('colors').innerHTML = COLORS.map(([n, c], i) => `<button type="button" aria-label="${n} scooter" style="--c:${c}" data-c="${i}"></button>`).join(''); const mark = () => document.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.c === st.color)); mark(); $('colors').onclick = e => { const i = e.target.dataset.c; if (i == null) return; st.color = +i; store.set('color', st.color); makeBike(); mark(); };
+  let drag; $('view').addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; }); addEventListener('pointermove', e => { if (!drag) return; if (st.mode === 'ride' && !st.paused) { st.drag = clamp((e.clientX - drag[0]) / Math.min(170, innerWidth * .3), -1, 1); return; } if (st.mode !== 'photo') return; st.yaw = clamp(st.yaw + (e.clientX - drag[0]) * .004, -1.1, 1.1); st.pitch = clamp(st.pitch + (e.clientY - drag[1]) * .003, -.25, 1); drag = [e.clientX, e.clientY]; }); for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, () => { drag = null; st.drag = 0; }); soundLabel();
+}
+const GATE = [-30, 1, -1, 0]; const hello = () => { if (!store.get('told', 0)) { store.set('told', 1); setTimeout(() => toast(touch ? 'Hold an arrow to steer. Tap a street sign to turn there.' : 'Steer with ← →. Turn at the next street with Q or E.'), 900); } };
+function freePhoto() { if (st.mode !== 'ride') return; const m = sightHere(); if (m) { pull(m); return; } const e = path.edge(st.s), n = city.name(e); pull({ id: 'p:' + Date.now(), free: true, name: city.title(e), th: n?.[1] && n[1] !== n[0] ? n[1] : '', note: 'Drag to look around, then take your photo.' }); }
+function action() { if (st.mode === 'ride') { const m = sightHere(); if (m) pull(m); } else if (st.mode === 'photo') shoot(); }
+function soundLabel() { $('soundBtn').textContent = sound.on ? 'Sound on' : 'Sound off'; $('soundBtn').setAttribute('aria-pressed', sound.on); }
+function toggleSound() { sound.set(!sound.on); store.set('sound', sound.on); soundLabel(); }
+let last = 0, slow = 0, frames = 0;
+function step(dt) {
+  st.time += dt; if (!calm) shared.t.value = st.time; if (!st.paused) { if (st.mode === 'ride' || st.mode === 'stopping' || st.mode === 'uturn') { if (st.mode !== 'uturn') grow(); if (st.wantU) { keys.down || (st.v -= 5 * dt); if (st.v < 5) turnRound(); } ride(dt); } if (st.mode !== 'menu') { moveTraffic(dt); st.day += st.dayWay * dt / 900; if (st.day > 1) { st.day = 1; st.dayWay = -1; } if (st.day < 0) { st.day = 0; st.dayWay = 1; } } } placeBike(dt); camera(dt);
+  if ($('hop').hidden) world.update(P.x + P.dx * 90, P.z + P.dz * 90, st.ms || (low ? 3 : 5)); const n = light(st.day); sun.target.position.set(P.x + P.dx * 28, P.y, P.z + P.dz * 28); sun.position.copy(sun.target.position).addScaledVector(SUN, 220); sun.target.updateMatrixWorld();
+  head.position.set(P.x + P.dx * .7, P.y + 1.1, P.z + P.dz * .7); path.pos(st.s + 14, st.off, Pc); head.target.position.set(Pc.x, Pc.y, Pc.z); head.target.updateMatrixWorld(); let m = SIGHTS[0], bd = 1e12; for (const q of SIGHTS) if (q.build) { const d = (q.x - P.x) ** 2 + (q.z - P.z) ** 2; if (d < bd) { bd = d; m = q; } } warm.position.set(m.x + Math.sin(m.ry) * 7, m.y + 6, m.z + Math.cos(m.ry) * 7);
+  sound.drive(st.paused ? 0 : st.v, st.gas || 0, n); if (st.mode !== 'menu') hud();
+}
+function loop(t) {
+  requestAnimationFrame(loop); const raw = (t - last) / 1000; last = t; if (raw > .5 || raw <= 0) return; if (st.paused && !$('bigmap').hidden) return; step(Math.min(raw, .05)); picture.draw();
+  if (++frames > 90 && !st.paused) { slow += raw > .03 ? 1 : -.5; slow = Math.max(0, slow); if (slow > 60) { slow = 0; frames = 0; if (picture.on) { picture.off(); return; } const r = renderer.getPixelRatio(); if (r > .8) { renderer.setPixelRatio(Math.max(.75, r * .8)); size(); } else if (world.radius > 260) world.radius = 260; } } // keep it smooth on slower devices
+}
+async function boot(saved) {
+  try { setup(); } catch (e) { console.warn(e); $('loadText').textContent = 'This device can’t show 3D graphics. Try another browser, or turn on hardware acceleration.'; $('bar').hidden = true; return; } const bar = p => { $('fill').style.width = p * 100 + '%'; };
+  try {
+    city = new City(); await Promise.all([city.load(p => bar(p * .6)), Promise.race([Promise.all([document.fonts.load('600 40px Mitr', 'กA'), document.fonts.load('400 16px Mitr', 'กA')]), new Promise(r => setTimeout(r, 3000))]).catch(() => { })]);
+    world = new World(scene, city, low); world.start(); await city.places(); bar(.7); const a = saved?.at || GATE, n = snapTo(...a); setPath(n.e, n.way, n.along); path.pos(st.s, st.off, P); await world.settle(P.x, P.z, p => bar(.7 + p * .3));
+  } catch (e) { console.error(e); $('loadText').textContent = 'The map didn’t load. Check your connection, then reload the page.'; $('bar').hidden = true; return; }
+  const T = SIGHTS.find(m => m.id === 'temple'); crown.position.set(T.x - Math.sin(T.ry) * 60, T.y + 33, T.z - Math.cos(T.ry) * 60); st.mode = saved?.at ? 'ride' : 'menu'; makeBike(); makeTraffic();
+  map = new MapView({ canvas: $('chart'), city, world, sights: SIGHTS, $, photos: () => st.photos, me, go: p => { const r = goTo(p); if (r) { if (st.mode === 'menu') { st.mode = 'ride'; sound.start(); } openPanel(null); ui(); } return r; }, plan: p => { const n = city.nearRoad(p.x, p.z, 900, e => !(city.f[e] & F.SHUT) && city.c[e] < 7); if (!n) return null; const h = here(), a = city.route(h, n), b = wayOk(h.e, -h.way) ? city.route({ ...h, way: -h.way }, n) : null; return b && (!a || b.length + 250 < a.length) ? b : a; }, ride: p => rideFrom(p.x, p.z), close: () => openPanel(null), stop: () => { st.route = null; $('nav').hidden = true; } });
+  bind(); ui(); if (st.mode === 'ride') openPanel('pause');
+  window.__ride = { st, SIGHTS, get traffic() { return traffic; }, step, get path() { return path; }, city, world, map, keys, renderer, picture, scene, cam, rideFrom, goTo, junction, choose, nudge, turnRound, pull, spawn, grow, setPath, guide, me, openPanel, lane, light, frame() { picture.draw(); }, setSnap() { snap = true; }, P }; if (!window.__still) requestAnimationFrame(t => { last = t; loop(t); });
+}
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ at: st.mode === 'menu' || st.mode === 'load' ? null : [P.x, P.z, P.dx, P.dz] })); if (hot?.ready) hot.ready(boot); else boot(hot?.data);
