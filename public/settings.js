@@ -14,7 +14,8 @@ const PAGES = {
     seg('traffic', 'Traffic', 'Other people on the road', [[0, 'None'], [3, 'Light'], [99, 'Normal']], 99),
     seg('clock', 'Time of day', 'Let the day pass while you ride, or keep it as it is', [[1, 'Moves on'], [0, 'Stays']], 1)] },
   picture: { name: 'Picture', rows: [
-    seg('quality', 'Picture quality', 'Auto lowers the detail when the game runs slowly.', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'auto'),
+    seg('quality', 'Picture quality', 'Auto keeps the computer cool. High is sharper but makes it work much harder.', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'auto'),
+    seg('fps', 'Smoothness', 'Pictures a second. 30 keeps the computer coolest and saves battery.', [[30, '30'], [60, '60']], 60),
     seg('cam', 'Camera', 'How far behind the bike it follows', [[.78, 'Close'], [1, 'Normal'], [1.4, 'Far']], 1)] },
   sound: { name: 'Sound', rows: [slider('all', 'All sound', '', 100), slider('music', 'Music', '', 100), slider('fx', 'Bike, wind and crickets', '', 100)] },
   screen: { name: 'Screen', rows: [
@@ -52,7 +53,7 @@ export class Settings {
     for (const [id, p] of Object.entries(PAGES)) { const b = make('button', '', p.name); b.dataset.tab = id; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === this.page); b.tabIndex = id === this.page ? 0 : -1; b.onclick = () => this.tab(id); b.onkeydown = e => { const A = Object.keys(PAGES), d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); this.tab(A[(A.indexOf(id) + d + A.length) % A.length]); } }; tabs.append(b); }
     for (const r of P.rows) if (r.id !== 'swap' || this.touch) body.append(r.slider ? this.slide(r) : this.choice(r));
     if (this.page === 'controls') { const list = this.shortcuts(); if (this.touch) { const d = make('details'); d.append(make('summary', '', 'Keyboard shortcuts'), list); d.open = !!this.wait || this.opened; d.ontoggle = () => { this.opened = d.open; }; body.append(d); } else body.append(list); }
-    if (this.page === 'picture' && this.needsReload()) { const d = make('div', 'setNote', 'Trees and buildings change the next time the game loads. '), b = make('button', 'soft', 'Load again now'); b.onclick = () => location.reload(); d.append(b); body.append(d); }
+    if (this.page === 'picture' && this.needsReload()) { const d = make('div', 'setNote', 'Some of this changes the next time the game loads. '), b = make('button', 'soft', 'Load again now'); b.onclick = () => location.reload(); d.append(b); body.append(d); }
     const foot = make('div', 'setFoot'), say = make('p', 'setSay', this.say || ''); say.setAttribute('role', 'status'); const b = make('button', 'soft', this.page === 'controls' ? 'Reset the controls' : 'Reset this page'); b.onclick = () => this.reset(); foot.append(b, say); body.append(foot); if (focus) body.querySelector(focus)?.focus({ preventScroll: true });
   }
   title(r) { const d = make('div', 'setName'); d.append(make('b', '', r.name)); if (r.note) d.append(make('span', '', r.note)); return d; }
