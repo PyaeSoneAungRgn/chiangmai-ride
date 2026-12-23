@@ -118,7 +118,7 @@ export class Path {
   soft(s) { // no corner tighter than a scooter can ride
     const Q = this.R, a = Math.max(2, Math.floor((s - 26) / STEP), Math.ceil((this.keep || 0) / STEP) + 2), b = Math.min(Q.length - 3, Math.ceil((s + 26) / STEP)); for (let n = 0; n < 24; n++) { let worst = 0; for (let i = a; i <= b; i++) worst = Math.max(worst, Math.abs(bendAt(Q, i))); if (worst < .5) return; for (let i = a; i <= b; i++) { const p = Q[i - 1], q = Q[i], r = Q[i + 1]; q[0] += ((p[0] + r[0]) / 2 - q[0]) * .5; q[2] += ((p[2] + r[2]) / 2 - q[2]) * .5; } }
   }
-  extend(to, pick) { while (this.L < to && !this.done) { const p = this.plan.at(-1), X = this.city.exits(p.e, p.node), o = pick(X, p); if (!o) { this.done = true; break; } p.exits = X; p.out = o.e; this.add(o.e, o.way); } }
+  extend(to, pick) { while (this.L < to && !this.done) { const p = this.plan.at(-1), X = this.city.exits(p.e, p.node), o = pick(X, p); p.exits = X; if (!o) { this.done = true; break; } p.out = o.e; this.add(o.e, o.way); } }
   trim(i) { // forget everything after road i, and straighten its end again
     const p = this.plan[i]; if (i === this.plan.length - 1 && !p.tail) return; this.plan.length = i + 1; this.done = false; if (p.tail) { const t = p.tail, R = this.raw; while (R.length && R.at(-1)[4] >= t[0][4] - .001) R.pop(); R.push(...t); this.L = t.at(-1)[4]; this.R.length = Math.min(this.R.length, Math.floor(t[0][4] / STEP) + 1); this.dirty = Math.max((this.keep || 0) + 8, t[0][4] - 28); p.tail = null; } else { this.cut(Math.min(this.L, p.s1)); this.dirty = Math.max((this.keep || 0) + 8, this.L - 28); } p.s1 = this.L; p.exits = p.out = undefined; this.fit(this.dirty);
   }
