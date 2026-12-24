@@ -1,21 +1,23 @@
 import * as THREE from 'three';
 import { City, Path, F, HILL } from './city.js';
-import { World, clamp, mix, smooth, rand } from './world.js';
+import { World, clamp, mix, smooth, rand, glowTex } from './world.js';
 import { SIGHTS } from './sights.js';
 import { MapView } from './map.js';
 import { Build, scooterBody, scooterFront, wheel, songthaew, car, tuktuk, scooterTraffic } from './models.js';
 import { Sound } from './audio.js';
 import { Settings } from './settings.js';
 import { StartScreen } from './start.js';
+import { hourNow, sunAt, lightOf, TIMES, Weather, Rain, Lamps, wetRoad } from './sky.js';
 import { begin, shared, shiny, skyLight, cloudTexture, Picture } from './real.js';
 
 const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
 const weak = touch || (navigator.hardwareConcurrency || 8) <= 4;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('doi-suthep-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('doi-suthep-' + k, JSON.stringify(v)); return true; } catch { return false; } } };
-const COLORS = [['Sky', '#3f9fb5'], ['Red', '#c8322b'], ['Mango', '#f0a92b'], ['Jade', '#2f8a66'], ['Cream', '#efe3c6']], KMH = 3.6, TOP = 85 / KMH;
-const st = { mode: 'load', s: 0, off: 0, rel: 0, v: 0, lean: 0, roll: 0, bar: 0, fork: 0, stop: null, yaw: 0, pitch: 0, color: store.get('color', 0), photos: store.get('photos', {}), time: 0, day: .12, dayWay: 1, km: 0, route: null, hold: 0 };
+const COLORS = [['Sky', '#3f9fb5'], ['Red', '#c8322b'], ['Mango', '#f0a92b'], ['Jade', '#2f8a66'], ['Cream', '#efe3c6']], KMH = 3.6;
+const st = { mode: 'load', s: 0, off: 0, rel: 0, v: 0, lean: 0, roll: 0, bar: 0, fork: 0, stop: null, yaw: 0, pitch: 0, color: store.get('color', 0), photos: store.get('photos', {}), time: 0, hour: 9, km: 0, route: null, hold: 0 };
 const keys = {}, sound = new Sound(); sound.on = store.get('sound', true);
-const set = new Settings({ store, touch, changed: id => apply(id), needsReload: () => lowNow() !== low || edges !== (!lowNow() && opt.quality !== 'high') }), opt = set.v, lowNow = () => opt.quality === 'low' || opt.quality === 'auto' && weak, low = lowNow(), edges = !low && opt.quality !== 'high', CRUISE = () => opt.cruise / KMH;
+const set = new Settings({ store, touch, changed: id => apply(id), about: id => id === 'weather' ? weather.about() : '', needsReload: () => lowNow() !== low || edges !== (!lowNow() && opt.quality !== 'high') }), opt = set.v, lowNow = () => opt.quality === 'low' || opt.quality === 'auto' && weak, low = lowNow(), edges = !low && opt.quality !== 'high', CRUISE = () => opt.cruise / KMH;
+const weather = new Weather({ store, pick: () => opt.weather, told: () => { skyText(); const n = document.querySelector('[data-about=weather]'); if (n) n.textContent = weather.about(); if (st.mode === 'menu') weather.jump(); dirty = 3; } });
 let ready = false, chooser, dirty = 0, share = 1; // dirty: pictures still to draw while paused; share: lowered when the game runs slowly
 function sharp() { // how many screen dots to draw. Auto stops at 1.2 million a picture, which keeps laptops cool.
   const q = opt.quality, most = q === 'low' ? 1 : q === 'medium' ? 1.25 : q === 'high' ? 1.75 : weak ? 1.5 : Math.min(1.5, Math.max(.8, Math.sqrt(1.2e6 / (innerWidth * innerHeight)))); return Math.max(.7, Math.min(devicePixelRatio, most) * share);
@@ -23,13 +25,14 @@ function sharp() { // how many screen dots to draw. Auto stops at 1.2 million a 
 function apply(id) { // a setting was changed, or the game has just started
   if (!ready) return; const all = !id; dirty = 3; if (all || id === 'all' || id === 'music' || id === 'fx') sound.volume(opt); if (all || id === 'keys') hints(); if (all || id === 'swap') document.body.classList.toggle('swap', !!opt.swap);
   if (all || id === 'mini') $('miniBtn').hidden = !opt.mini; if (all || id === 'cam') snap = true; if (all || id === 'traffic') traffic.forEach((t, i) => { if (i >= opt.traffic) { t.path = null; t.m.visible = false; } });
+  if (id === 'when') { st.hour = timeOf(opt.when); clock(); skyText(); } if (id === 'weather') { weather.jump(); weather.ask(); skyText(); }
   if (all || id === 'quality') { const q = opt.quality, weakNow = lowNow(); slow = frames = 0; share = 1; picture.on = q === 'high'; picture.fine = q === 'high'; picture.free(); sun.castShadow = !weakNow; world.radius = q === 'low' ? 260 : weakNow ? 330 : q === 'high' ? 500 : 400; size(); }
 }
 function hints() { // wherever the game names a key, it names the one the player chose
   const k = id => set.key(id), both = (a, b) => [k(a), k(b)].filter(Boolean).join(' '), rows = [[both('left', 'right'), 'Steer'], [both('up', 'down'), 'Faster, slower'], [both('left', 'right') && 'Hold ' + both('left', 'right'), 'Turn into the street at a corner'], [k('down') && both('left', 'right') && `${k('down')} with ${both('left', 'right')}`, 'Turn round'], [k('map'), 'Map'], [k('photo'), 'Photo'], [k('settings'), 'Settings']];
   const d = $('keyList'); d.textContent = ''; for (const [a, b] of rows) if (a) { const t = document.createElement('dt'), n = document.createElement('dd'); t.textContent = a; n.textContent = b; d.append(t, n); } $('pullKey').textContent = touch ? '' : k('stop'); $('pullKey').hidden = touch || !k('stop'); $('shotKey').textContent = touch ? '' : k('stop'); $('shotKey').hidden = touch || !k('stop');
 }
-let picture, paint, renderer, scene, cam, city, world, map, bike, sun, hemi, sky, head, warm, crown, traffic = [], path;
+let rain, glows, picture, paint, renderer, scene, cam, city, world, map, bike, sun, hemi, sky, head, warm, crown, traffic = [], path;
 
 const SKY = [ // from a clear morning to dusk
   { t: 0, top: '#2f62a6', mid: '#7fa9d2', low: '#dfe3de', fog: '#c3d0d8', sun: '#ffe6c0', si: 3.6, hi: 1.2, hs: '#a9c4e8', hg: '#6a6450', cl: '#fff8ea', cs: '#9aa7ba' },
@@ -37,16 +40,23 @@ const SKY = [ // from a clear morning to dusk
   { t: .7, top: '#3a66a6', mid: '#a9b9c6', low: '#f2d6a4', fog: '#d2c3a8', sun: '#ffd39c', si: 3.2, hi: 1.15, hs: '#b0c0dc', hg: '#786a54', cl: '#fff0d2', cs: '#a49da2' },
   { t: .86, top: '#3a4f8e', mid: '#cf9a92', low: '#f79a60', fog: '#b98d84', sun: '#ff9d66', si: 2.1, hi: 1.45, hs: '#a6a8d4', hg: '#7c6864', cl: '#ffc59a', cs: '#7d6a84' },
   { t: 1, top: '#1a2454', mid: '#5b5190', low: '#d9705f', fog: '#514f80', sun: '#c98aa0', si: .7, hi: 1.6, hs: '#7f8cd0', hg: '#5a5878', cl: '#d98a80', cs: '#43406e' },
+  { t: 1.25, top: '#050914', mid: '#0e162b', low: '#2f3145', fog: '#1a1f30', sun: '#b4c4e2', si: .5, hi: 1.2, hs: '#5f6b8e', hg: '#4a4038', cl: '#2a3148', cs: '#10151f' },
 ].map(k => { const o = { ...k }; for (const n of ['top', 'mid', 'low', 'fog', 'sun', 'hs', 'hg', 'cl', 'cs']) o[n] = new THREE.Color(k[n]); return o; });
 const C1 = new THREE.Color();
-function light(t) {
-  let i = 0; while (i < SKY.length - 2 && SKY[i + 1].t < t) i++; const a = SKY[i], b = SKY[i + 1], k = clamp((t - a.t) / (b.t - a.t), 0, 1), l = n => C1.copy(a[n]).lerp(b[n], k), u = sky.material.uniforms;
-  u.top.value.copy(l('top')); u.mid.value.copy(l('mid')); u.low.value.copy(l('low')); scene.fog.color.copy(l('fog')); u.fog.value.copy(scene.fog.color); sun.color.copy(l('sun')); hemi.color.copy(l('hs')); hemi.groundColor.copy(l('hg')); sun.intensity = mix(a.si, b.si, k); hemi.intensity = mix(a.hi, b.hi, k) * 1.4; u.glow.value = 1 - t * .55; u.stars.value = smooth(.88, 1, t); u.cl.value.copy(l('cl')); u.cs.value.copy(l('cs')); sunAt(t); u.sun.value.copy(SUN); shared.day.value = Math.min(1, sun.intensity / 3); paint.envMapIntensity = .25 + .75 * shared.day.value; world.wet.userData.sky.value.copy(l('mid')).lerp(C1.copy(a.low).lerp(b.low, k), .45);
-  const n = smooth(.6, .95, t); world.night(n); head.intensity = n * 260; warm.intensity = n * 170; crown.intensity = n * 1500; lamps(t, n > 0); return n;
+const SUNNOW = new THREE.Vector3(), MOON = new THREE.Vector3(-.35, .72, .45).normalize(), GREY = new THREE.Color(), WHITE = new THREE.Color('#ffffff'), dull = (c, k, dim) => c.lerp(GREY.setScalar((c.r * .3 + c.g * .55 + c.b * .15) * dim), k);
+const timeOf = id => TIMES.find(t => t[0] === id)[2]();
+function air(dt) { // the light for this hour and this weather
+  if (opt.when === 'now') st.hour = hourNow(); const w = weather.step(Math.min(dt, .5), calm); if (weather.boom) sound.thunder(); sunAt(st.hour, SUNNOW); const t = lightOf(SUNNOW.y), over = w.over, haze = smooth(.0006, .0036, w.fog), dim = 1 - .25 * over - .3 * w.storm;
+  let i = 0; while (i < SKY.length - 2 && SKY[i + 1].t < t) i++; const a = SKY[i], b = SKY[i + 1], k = clamp((t - a.t) / (b.t - a.t), 0, 1), l = n => C1.copy(a[n]).lerp(b[n], k), u = sky.material.uniforms, flash = weather.flash;
+  u.top.value.copy(dull(l('top'), over * .8, dim * 1.5)); u.mid.value.copy(dull(l('mid'), over * .85, dim)); u.low.value.copy(dull(l('low'), over * .85, dim * .85)); dull(l('fog'), Math.max(over, haze * .5) * .8, dim * .9); if (flash > .02) C1.lerp(WHITE, flash * .25); scene.fog.color.copy(C1); scene.fog.density = w.fog; u.fog.value.copy(C1); u.cl.value.copy(dull(l('cl'), over * .85, dim * .74)); u.cs.value.copy(dull(l('cs'), over * .85, dim * .95)); if (flash > .02) u.cl.value.lerp(WHITE, flash * .5);
+  const night = smooth(1.02, 1.12, t), moving = 1 - .92 * (smooth(.98, 1.05, t) - smooth(1.08, 1.2, t)); /* the moon takes over while hardly any light falls */ SUN.copy(night > .5 ? MOON : SUNNOW); u.sun.value.copy(SUN); SUN.y = Math.max(SUN.y, .16); SUN.normalize(); u.moon.value = night > .5 ? 1 : 0; u.glow.value = (1 - Math.min(1, t) * .55) * (night > .5 ? smooth(1.08, 1.2, t) * 1.6 : 1); u.stars.value = smooth(.92, 1.15, t); u.over.value = over; u.haze.value = haze;
+  sun.color.copy(l('sun')); hemi.color.copy(dull(l('hs'), over * .7, 1.1)); hemi.groundColor.copy(l('hg')); sun.intensity = mix(a.si, b.si, k) * moving * (1 - .84 * over) * (1 - .5 * haze); hemi.intensity = mix(a.hi, b.hi, k) * 1.4 * (1 + .3 * over - .35 * w.storm) + flash * 2.2; shared.day.value = Math.min(1, sun.intensity / 3 + over * .25 * (1 - smooth(.8, 1.1, t))); paint.envMapIntensity = .05 + .95 * Math.max(shared.day.value, (1 - smooth(.8, 1.1, t)) * .45); world.wet.userData.sky.value.copy(u.mid.value).lerp(u.low.value, .45); wetRoad(weather.wet, world.wet.userData.sky.value);
+  const n = Math.max(smooth(.6, .95, t), .5 * w.storm, .35 * smooth(.3, .7, w.rain), .4 * haze); /* lights go on in the dark, in heavy rain and in fog */ world.night(n, (1 - over * .5) * (1 - haze)); head.intensity = n * (150 + 170 * night); warm.intensity = n * 170; crown.intensity = n * 1500; lamps(n > .02);
+  rain.step(dt, w.rain, cam, P.dx * st.v, P.dz * st.v, u.low.value); glows.begin(); if (n > .02) { const y = P.y - (st.sink || 0); glows.add(P.x, y, P.z, Math.sin(P.head - st.rel), Math.cos(P.head - st.rel), 1.5, 0, .62, cam.position, n * .8); for (const t of traffic) if (t.m.visible) { const two = small(t); glows.add(t.x, t.y, t.z, t.hx || 0, t.hz || 0, t.len, two ? 0 : .62, two ? .75 : .72, cam.position, n); } } glows.end(n > .02); return n;
 }
-let lampsReady = false;
-function lamps(t, on) { // by day the lamps are left out of every surface. The evening version is prepared a little before dusk, so nothing stops.
-  if (!lampsReady && t > .5 && ready) { lampsReady = true; head.visible = warm.visible = crown.visible = true; renderer.compile(scene, cam); } head.visible = warm.visible = crown.visible = on;
+let lampsReady = 0;
+function lamps(on) { // by day the lamps are left out of every surface, which is less work. Both versions are prepared early, so nothing stops at dusk.
+  const set = v => { head.visible = warm.visible = crown.visible = v; }; if (!lampsReady && ready && st.mode === 'ride' && st.km > .05) { lampsReady = 1; set(!on); renderer.compile(scene, cam); } set(on);
 }
 function setup() {
   // a solid picture (no alpha), so the computer doesn't have to blend the whole screen with the page behind it
@@ -56,23 +66,25 @@ function setup() {
   begin(); paint = shiny(skyLight(renderer)); picture = new Picture(renderer, scene, cam, true);
   hemi = new THREE.HemisphereLight('#cfe3ee', '#b99a72', 1.2); sun = new THREE.DirectionalLight('#ffd49a', 2.6); scene.add(hemi, sun, sun.target);
   { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = !low; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 10, far: 420 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .3; }
-  sky = new THREE.Mesh(new THREE.SphereGeometry(14000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, fog: { value: new THREE.Color() }, sun: { value: SUN.clone() }, glow: { value: 1 }, stars: { value: 0 }, cl: { value: new THREE.Color() }, cs: { value: new THREE.Color() }, clouds: { value: cloudTexture(renderer) }, tN: shared.noise },
+  sky = new THREE.Mesh(new THREE.SphereGeometry(14000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, fog: { value: new THREE.Color() }, sun: { value: SUN.clone() }, glow: { value: 1 }, stars: { value: 0 }, over: { value: 0 }, haze: { value: 0 }, moon: { value: 0 }, cl: { value: new THREE.Color() }, cs: { value: new THREE.Color() }, clouds: { value: cloudTexture(renderer) }, tN: shared.noise },
     vertexShader: 'varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 d; uniform vec3 top,mid,low,fog,sun,cl,cs; uniform float glow,stars; uniform sampler2D clouds,tN;
+    fragmentShader: `varying vec3 d; uniform vec3 top,mid,low,fog,sun,cl,cs; uniform float glow,stars,over,haze,moon; uniform sampler2D clouds,tN;
       float h(vec3 p){ return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5); }
-      void main(){ vec3 n=normalize(d); float y=n.y; vec3 c=mix(low,mid,smoothstep(.02,.2,y)); c=mix(c,top,smoothstep(.14,.62,y)); c=mix(fog,c,smoothstep(-.02,.09,y));
-        float s=max(dot(n,normalize(sun)),0.); c+=mix(cl,vec3(1.,.72,.4),.4)*(pow(s,8.)*.16+pow(s,300.)*.9)*glow; c+=vec3(1.,.93,.8)*smoothstep(.99955,.9998,s)*3.*glow;
+      void main(){ vec3 n=normalize(d); float y=n.y; vec3 c=mix(low,mid,smoothstep(.02,.2,y)); c=mix(c,top,smoothstep(.14,.62,y)); 
+        float s=max(dot(n,normalize(sun)),0.); c+=mix(cl,vec3(1.,.72,.4),.4)*(pow(s,8.)*.16+pow(s,300.)*.9)*glow*(1.-over)*(1.-moon); c+=mix(vec3(1.,.93,.8)*3.,vec3(.75,.8,.9),moon)*smoothstep(.99955,.9998,s)*glow*(1.-over)*(1.-haze); c+=vec3(.05,.07,.12)*pow(s,60.)*moon*(1.-over);
         if(y>.03){ vec2 q=n.xz/(y+.12)*vec2(.55,1.6); float v=texture2D(tN,q*.25).r; c=mix(c,mix(mid,cl,.6),smoothstep(.5,.9,v)*.22*smoothstep(.03,.16,y)); }
-        if(y>0.&&y<.75){ vec2 k=texture2D(clouds,vec2(atan(n.x,n.z)/6.28318+.5,y/.75)).rg; vec3 cc=mix(cs,cl,smoothstep(.15,.85,k.g)); cc=mix(cc,mix(low,fog,.4),smoothstep(.10,.0,y)*.75); c=mix(c,cc,k.r*smoothstep(.0,.08,y)); }
-        if(stars>0.){ vec3 g=floor(n*190.); c+=step(.9975,h(g))*stars*smoothstep(.15,.5,y)*.8; } gl_FragColor=vec4(c,1.);
+        if(y>0.&&y<.75){ vec2 k=texture2D(clouds,vec2(atan(n.x,n.z)/6.28318+.5,y/.75)).rg; vec3 cc=mix(cs,cl,smoothstep(.15,.85,k.g)); cc=mix(cc,mix(low,fog,.4),smoothstep(.10,.0,y)*.75); c=mix(c,cc,k.r*smoothstep(.0,.08,y)*(1.-over)*(1.-haze)); }
+        if(over>0.&&y>-.02){ vec2 q=n.xz/(max(y,0.)+.16); float v=texture2D(tN,q*.11).r*.65+texture2D(tN,q*.31+.4).r*.35; c=mix(c,mix(mix(cs,cl,smoothstep(.3,.7,v)),fog,1.-smoothstep(.0,.22+haze*.4,y)),over); }
+        if(stars>0.){ vec3 g=floor(n*300.); c+=step(.9983,h(g))*(1.-over)*(1.-haze)*stars*smoothstep(.15,.5,y)*.8; } gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb=mix(linearToOutputTexel(vec4(fog,1.)).rgb,gl_FragColor.rgb,smoothstep(-.02,.09+haze*.5,y)); // the far land is this same colour
       }` })); sky.frustumCulled = false; { const last = new THREE.Group(); last.renderOrder = 90; /* last, so only the open sky is worked out */ last.add(sky); scene.add(last); }
-  head = new THREE.SpotLight('#ffe3b0', 0, 60, .5, .7, 1.4); warm = new THREE.PointLight('#ffb45e', 0, 60, 1.5); crown = new THREE.PointLight('#ffc061', 0, 90, 1.4); scene.add(head, head.target, warm, crown);
+  head = new THREE.SpotLight('#ffe9c4', 0, 95, .42, 1, 1.15); warm = new THREE.PointLight('#ffb45e', 0, 60, 1.5); crown = new THREE.PointLight('#ffc061', 0, 90, 1.4); scene.add(head, head.target, warm, crown);
+  rain = new Rain(scene, low ? 700 : 1300); glows = new Lamps(scene, glowTex(), 12); st.hour = timeOf(opt.when); weather.ask(); setInterval(() => { if (!document.hidden) weather.ask(); }, 60000);
   addEventListener('resize', size); size();
 }
-const SUN = new THREE.Vector3(.62, .55, -.2).normalize(), PATH = [[0, .62, .55, -.2], [.35, .45, .75, -.1], [.6, -.3, .75, .25], [.8, -.6, .38, .45], [1, -.62, .16, .5]];
-function sunAt(t) { let i = 0; while (i < PATH.length - 2 && PATH[i + 1][0] < t) i++; const a = PATH[i], b = PATH[i + 1], k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1); SUN.set(mix(a[1], b[1], k), mix(a[2], b[2], k), mix(a[3], b[3], k)).normalize(); } // morning behind the rider, evening over the mountain
+const SUN = new THREE.Vector3(.62, .55, -.2).normalize();
 function size() { const w = innerWidth, h = innerHeight; dirty = 3; renderer.setPixelRatio(sharp()); renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = baseFov(); cam.updateProjectionMatrix(); map?.draw(); }
 const baseFov = () => innerWidth < innerHeight ? 70 : 56;
 const sunk = e => city.f[e] & F.RAISED ? 0 : .022 * city.c[e]; // smaller roads are drawn a little lower, and wheels must touch them
@@ -180,7 +192,7 @@ function ride(dt) {
     const d = st.stopAt - st.s; want = d > .3 ? Math.min(Math.max(st.v, 2), Math.sqrt(2 * 6 * Math.max(0, d)) + .35) : 0; st.v += clamp(want - st.v, -9 * dt, 3 * dt); st.off += clamp(-(path.half(st.s) - .9) - st.off, -2.2 * dt, 2.2 * dt); st.rel *= Math.exp(-4 * dt); if (st.v < .3 && d < .8) { st.v = 0; arrive(); }
   } else {
     let safe = 99; for (const a of [.3, .8, 1.4, 2.1, 3]) { const d = st.v * a, cv = Math.abs(path.curve(st.s + d)); safe = Math.min(safe, Math.sqrt(4 / Math.max(cv, .004) + 2 * 4 * Math.max(0, d - st.v * .3))); }
-    const e = path.edge(st.s), cl = city.c[e]; safe *= gas ? 1.2 : 1; want = br ? 0 : gas ? TOP : cl > 5 ? Math.min(CRUISE(), 30 / KMH) : cl > 4 ? Math.min(CRUISE(), 40 / KMH) : CRUISE(); want = Math.min(want, Math.max(4.6, safe));
+    const e = path.edge(st.s), cl = city.c[e]; safe *= gas ? 1.2 : 1; want = br ? 0 : gas ? opt.top / KMH : cl > 5 ? Math.min(CRUISE(), 30 / KMH) : cl > 4 ? Math.min(CRUISE(), 40 / KMH) : CRUISE(); want = Math.min(want, Math.max(4.6, safe));
     const side = sideOf(steerInput()), bend = path.curve(st.s + 4) * side > .012 ? .55 : 0; if (side !== st.holdSide) { st.holdSide = side; st.hold = 0; } st.hold += dt; st.home = Math.max(0, (st.home || 0) - dt); const held = side && st.hold > .3 + bend; let c = held ? cornerAhead(side) : null; if (c && st.route && !path.done && st.hold < 1.1 && c.o.e !== st.route.steps[st.route.i + 1]?.e) c = null; /* with directions on, a small correction must not end in the wrong street */ st.cap = c && side > 0 && !c.one ? .2 : null;
     if (path.done) { const E = path.plan.at(-1).exits || [], open = E.length > 1, stop = open ? Math.max(...E.map(o => city.half(o.e))) + 1.4 : 5, d = path.L - stop - st.s; if (!c) want = Math.min(want, Math.sqrt(Math.max(0, d) * 7)); if (d < 1.4 && st.v < 1.4) { if (!st.end) toast(open ? 'Steer left or right to go on' : (edgeOfMap() ? 'This is the edge of the map' : 'The road ends here') + '. Hold left or right to turn round'); st.end = 1; if (held && !c && !open) { turnRound(side, true); return; } } } else st.end = 0;
     if (c && c.t < c.need + 45) { want = br && c.t > c.need + 10 ? 0 : Math.min(Math.max(want, 3.2), Math.sqrt(c.top * c.top + 10 * Math.max(0, c.t - c.need))); if ((c.t < c.need || c.d < 5) && st.v < 11.5 && !st.passing) { swing(c.way, side, false, c.top); return; } }
@@ -266,7 +278,7 @@ function hud() {
   put('speed', String(Math.round(st.v * KMH))); const e = path.edge(st.s), n = city.name(e); put('road', city.title(e)); put('roadTh', n?.[1] && n[1] !== n[0] ? n[1] : '');
   const j = st.mode === 'ride' && opt.signs ? junction() : null; plate('left', j?.left, j); plate('right', j?.right, j); const h = st.mode === 'ride' && sightHere(); $('pull').hidden = !h; if (h) put('pullName', h.name);
   if (st.time - (st.navT || -9) > .2) { st.navT = st.time; const g = guide(); $('nav').hidden = !g; if (g) { $('arrow').style.transform = g.turn ? `rotate(${g.turn.dir * 90}deg)` : ''; put('navFar', g.turn ? g.turn.dir === 2 ? 'Turn around' : (g.turn.dir < 0 ? 'Left in ' : 'Right in ') + far(g.turn.d) : 'Straight on'); put('navRoad', g.turn ? g.turn.name : city.title(e)); put('navTo', `${st.route.place.name}, ${far(g.left)}, ${g.mins} min`); } }
-  if (st.time - (st.miniT || -9) > .2) { st.miniT = st.time; if (opt.mini) { map.mini($('mini'), me(), opt.north); compass(); } } if (st.time - (st.saveT || 0) > 5) { st.saveT = st.time; const q = here(); store.set('at', [Math.round(P.x), Math.round(P.z), +P.dx.toFixed(2), +P.dz.toFixed(2)]); void q; }
+  if (st.time - (st.miniT || -9) > .2) { st.miniT = st.time; if (opt.mini) { map.mini($('mini'), me(), opt.north); compass(); } } if (st.time - (st.skyT ?? -9) > 2) { st.skyT = st.time; skyText(); } if (st.time - (st.saveT || 0) > 5) { st.saveT = st.time; const q = here(); store.set('at', [Math.round(P.x), Math.round(P.z), +P.dx.toFixed(2), +P.dz.toFixed(2)]); void q; }
 }
 function compass() { // the small map turns with the rider, so the needle keeps pointing north
   const a = 180 - me().head * 180 / Math.PI, k = Math.round(a / 45); $('needle').setAttribute('transform', `rotate(${opt.north ? 0 : (-a).toFixed(1)})`); put('facing', ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(k % 8 + 8) % 8]);
@@ -284,13 +296,13 @@ function showPanel(id, again) {
   if (id && id !== 'bigmap') (id === 'settings' ? $('setTabs').querySelector('[tabindex="0"]') : id === 'begin' ? $('areas').firstChild : $(id).querySelector('button'))?.focus({ preventScroll: true });
 }
 function album() { const A = SIGHTS.filter(m => st.photos[m.id]).map(m => [m.name, st.photos[m.id]]), B = Object.entries(st.photos).filter(([k]) => k.startsWith('p:')).map(([, p]) => [p.name, p.src]), all = [...A, ...B]; $('albumLead').textContent = all.length ? `${A.length} of ${SIGHTS.length} famous places photographed.` : 'No photos yet. Stop at a famous place, or press Photo anywhere on the road.'; const g = $('grid'); g.textContent = ''; all.forEach(([n, src], i) => { const f = document.createElement('figure'), im = new Image(); im.src = src; im.alt = 'Your photo at ' + n; const c = document.createElement('figcaption'); c.textContent = n; f.append(im, c); f.style.setProperty('--r', [-1.2, .8, -.5, 1.3][i % 4] + 'deg'); g.append(f); }); }
-function clock() { const T = [0, .5, .86, 1], now = T.reduce((a, t) => Math.abs(t - st.day) < Math.abs(a - st.day) ? t : a, 0); document.querySelectorAll('[data-day]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.day === now)); }
+function clock() { document.querySelectorAll('[data-when]').forEach(b => b.setAttribute('aria-pressed', b.dataset.when === opt.when)); }
+function skyText() { const m = Math.floor(st.hour * 60) % 1440, w = weather.text(); put('skyText', `${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}${w ? '  ' + w : ''}`); }
 let jump = 0; async function rideFrom(x, z, hx, hz) { // put the bike on the road nearest to a point, once the streets there are built
   const n = snapTo(x, z, hx, hz); if (!n) { toast('No road there'); return false; } const my = ++jump; $('hop').hidden = false; st.paused = true; await new Promise(r => setTimeout(r, 30)); try { await world.settle(n.x, n.z, p => { $('hopFill').style.width = p * 100 + '%'; }); } catch { $('hop').hidden = true; if (my === jump) { st.paused = !!document.querySelector('.panel:not([hidden])'); toast('That part of the map didn’t load. Try again.'); } return false; } if (my !== jump) return false; $('hop').hidden = true;
   st.route = null; st.t = null; st.cand = null; st.hold = 0; st.home = 0; setPath(n.e, n.way, n.along); st.rel = st.lean = st.roll = st.bar = st.v = 0; st.mode = 'ride'; snap = true; path.pos(st.s, st.off, P); traffic.forEach(t => { t.path = null; t.m.visible = false; }); traffic.forEach(t => { for (let i = 0; i < 6 && !t.path; i++) spawn(t, true); }); openPanel(null); sound.start(); ui(); return true;
 }
-function setDay(t) { dirty = 3; st.day = t; st.dayWay = t >= 1 ? -1 : 1; clock(); }
-function nextDay() { const T = [[0, 'Morning'], [.5, 'Noon'], [.86, 'Sunset'], [1, 'Dusk']], i = T.reduce((a, [t], k) => Math.abs(t - st.day) < Math.abs(T[a][0] - st.day) ? k : a, 0), n = T[(i + 1) % 4]; setDay(n[0]); toast(n[1]); }
+function nextDay() { const i = TIMES.findIndex(t => t[0] === opt.when), n = TIMES[(i + 1) % TIMES.length]; set.set('when', n[0]); toast(n[0] === 'now' ? 'The real time in Chiang Mai' : n[1]); }
 async function startAt(m) { // from a chosen place: the biggest street close by, so the ride starts on a real road
   if (m.last) { if (await rideFrom(...m.at)) hello(); return; } const n = m.at ? null : city.nearRoad(m.x, m.z, 170 + (m.pad || 0), e => city.c[e] < 5 && !(city.f[e] & (F.SHUT | F.RAISED | F.LINK)) && city.len[e] > 40), at = m.at || (n ? [n.x, n.z] : [m.x, m.z]); if (await rideFrom(...at)) hello();
 }
@@ -311,7 +323,7 @@ function bind() {
   for (const b of document.querySelectorAll('[data-k]')) { const k = b.dataset.k, up = () => { keys[k] = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys[k] = 1; b.classList.add('on'); }); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('contextmenu', e => e.preventDefault()); }
   chooser = new StartScreen({ $, sights: SIGHTS, last: lastPlace, go: startAt, map: () => openPanel('bigmap', true) }); $('start').onclick = () => openPanel('begin'); $('miniBtn').onclick = () => openPanel('bigmap'); $('setBtn').onclick = () => openPanel('settings'); $('set2').onclick = () => openPanel('settings', true); $('begin2').onclick = () => openPanel('begin', true);
   $('albumBtn').onclick = () => openPanel('album'); $('album2').onclick = () => openPanel('album', true); $('map2').onclick = () => openPanel('bigmap'); $('menuBtn').onclick = () => openPanel('pause'); $('resume').onclick = () => openPanel(null); $('photoBtn').onclick = freePhoto; $('navEnd').onclick = () => { st.route = null; $('nav').hidden = true; };
-  $('home').onclick = () => { openPanel(null); if (st.mode === 'turn') settle(path); st.route = null; $('nav').hidden = true; st.mode = 'menu'; st.v = 0; snap = true; ui(); $('start').focus({ preventScroll: true }); }; for (const b of document.querySelectorAll('.x')) b.onclick = closePanel; $('shade').onclick = closePanel; $('pull').onclick = action; $('go').onclick = () => { st.mode = 'ride'; ui(); }; $('shot').onclick = shoot; $('soundBtn').onclick = toggleSound; for (const b of document.querySelectorAll('[data-day]')) b.onclick = () => setDay(+b.dataset.day);
+  $('home').onclick = () => { openPanel(null); if (st.mode === 'turn') settle(path); st.route = null; $('nav').hidden = true; st.mode = 'menu'; st.v = 0; snap = true; ui(); $('start').focus({ preventScroll: true }); }; for (const b of document.querySelectorAll('.x')) b.onclick = closePanel; $('shade').onclick = closePanel; $('pull').onclick = action; $('go').onclick = () => { st.mode = 'ride'; ui(); }; $('shot').onclick = shoot; $('soundBtn').onclick = toggleSound; for (const b of document.querySelectorAll('[data-when]')) b.onclick = () => set.set('when', b.dataset.when);
   $('colors').innerHTML = COLORS.map(([n, c], i) => `<button type="button" aria-label="${n} scooter" style="--c:${c}" data-c="${i}"></button>`).join(''); const mark = () => document.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.c === st.color)); mark(); $('colors').onclick = e => { const i = e.target.dataset.c; if (i == null) return; st.color = +i; store.set('color', st.color); makeBike(); mark(); };
   let drag; $('view').addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; }); addEventListener('pointermove', e => { if (!drag) return; if ((st.mode === 'ride' || st.mode === 'turn') && !st.paused) { st.drag = clamp((e.clientX - drag[0]) / Math.min(170, innerWidth * .3), -1, 1); return; } if (st.mode !== 'photo') return; st.yaw = clamp(st.yaw + (e.clientX - drag[0]) * .004, -1.1, 1.1); st.pitch = clamp(st.pitch + (e.clientY - drag[1]) * .003, -.25, 1); drag = [e.clientX, e.clientY]; }); for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, () => { drag = null; st.drag = 0; }); soundLabel();
 }
@@ -324,10 +336,10 @@ function soundLabel() { $('soundBtn').textContent = sound.on ? 'Sound on' : 'Sou
 function toggleSound() { sound.set(!sound.on); store.set('sound', sound.on); soundLabel(); }
 let still = 0, last = 0, slow = 0, frames = 0, drawn = 0;
 function step(dt) {
-  st.time += dt; if (!calm) shared.t.value = st.time; if (!st.paused) { if (st.mode === 'ride' || st.mode === 'stopping' || st.mode === 'turn') { if (st.mode !== 'turn') grow(); ride(dt); } if (st.mode !== 'menu') { moveTraffic(dt); if (opt.clock) st.day += st.dayWay * dt / 900; if (st.day > 1) { st.day = 1; st.dayWay = -1; } if (st.day < 0) { st.day = 0; st.dayWay = 1; } } } placeBike(dt); camera(dt);
-  if ($('hop').hidden) world.update(P.x + P.dx * 90, P.z + P.dz * 90, st.ms || (low ? 3 : 5)); const n = light(st.day); sun.target.position.set(P.x + P.dx * 28, P.y, P.z + P.dz * 28); sun.position.copy(sun.target.position).addScaledVector(SUN, 220); sun.target.updateMatrixWorld();
-  head.position.set(P.x + P.dx * .7, P.y + 1.1, P.z + P.dz * .7); if (st.mode === 'turn') Object.assign(Pc, { x: P.x + P.dx * 14, y: P.y, z: P.z + P.dz * 14 }); else path.pos(st.s + 14, st.off, Pc); head.target.position.set(Pc.x, Pc.y, Pc.z); head.target.updateMatrixWorld(); let m = SIGHTS[0], bd = 1e12; for (const q of SIGHTS) if (q.build) { const d = (q.x - P.x) ** 2 + (q.z - P.z) ** 2; if (d < bd) { bd = d; m = q; } } warm.position.set(m.x + Math.sin(m.ry) * 7, m.y + 6, m.z + Math.cos(m.ry) * 7);
-  sound.drive(st.paused ? 0 : st.v, st.gas || 0, n); if (st.mode !== 'menu') hud();
+  st.time += dt; if (!calm) shared.t.value = st.time; if (!st.paused) { if (st.mode === 'ride' || st.mode === 'stopping' || st.mode === 'turn') { if (st.mode !== 'turn') grow(); ride(dt); } if (st.mode !== 'menu') { moveTraffic(dt); if (opt.clock && opt.when !== 'now') st.hour = (st.hour + dt * 11 / 900) % 24; } } placeBike(dt); camera(dt);
+  if ($('hop').hidden) world.update(P.x + P.dx * 90, P.z + P.dz * 90, st.ms || (low ? 3 : 5)); const n = air(dt); sun.target.position.set(P.x + P.dx * 28, P.y, P.z + P.dz * 28); sun.position.copy(sun.target.position).addScaledVector(SUN, 220); sun.target.updateMatrixWorld();
+  head.position.set(P.x + P.dx * .7, P.y + 1.1, P.z + P.dz * .7); if (st.mode === 'turn') Object.assign(Pc, { x: P.x + P.dx * 24, y: P.y, z: P.z + P.dz * 24 }); else path.pos(st.s + 24, st.off, Pc); head.target.position.set(Pc.x, Pc.y, Pc.z); head.target.updateMatrixWorld(); let m = SIGHTS[0], bd = 1e12; for (const q of SIGHTS) if (q.build) { const d = (q.x - P.x) ** 2 + (q.z - P.z) ** 2; if (d < bd) { bd = d; m = q; } } warm.position.set(m.x + Math.sin(m.ry) * 7, m.y + 6, m.z + Math.cos(m.ry) * 7);
+  sound.drive(st.paused ? 0 : st.v, st.gas || 0, n * (1 - weather.wet)); sound.rain(weather.now.rain); if (st.mode !== 'menu') hud();
 }
 function loop(t) { // draws only as often as it is worth: the full rate while riding, less on the menu, in photos and at a standstill, hardly at all when paused
   requestAnimationFrame(loop); still = st.mode === 'ride' && st.v < .1 && !st.gas ? still || t : 0; const fps = st.paused ? 2 : st.mode === 'menu' || st.mode === 'photo' || still && t - still > 2000 ? 20 : opt.rate, raw = (t - last) / 1000; if (raw * 1000 < 1000 / fps - 3 && !(dirty && raw > .012)) return; if (raw <= 0) return; last = t; if (st.paused && !$('bigmap').hidden) return; const calmNow = st.paused || raw > .5; if (dirty) dirty--; step(Math.min(raw, .05)); picture.draw(); drawn++;
@@ -342,6 +354,6 @@ async function boot(saved) {
   const T = SIGHTS.find(m => m.id === 'temple'); crown.position.set(T.x - Math.sin(T.ry) * 60, T.y + 33, T.z - Math.cos(T.ry) * 60); st.mode = saved?.at ? 'ride' : 'menu'; makeBike(); makeTraffic();
   map = new MapView({ canvas: $('chart'), city, world, sights: SIGHTS, $, photos: () => st.photos, me, go: p => { const r = goTo(p); if (r) { if (st.mode === 'menu') { st.mode = 'ride'; sound.start(); } openPanel(null); ui(); } return r; }, plan: p => { const n = city.nearRoad(p.x, p.z, 900, e => !(city.f[e] & F.SHUT) && city.c[e] < 7); if (!n) return null; const h = here(), r = ways(h, n); return r; }, ride: async p => { if (await rideFrom(p.x, p.z)) hello(); }, close: closePanel, stop: () => { st.route = null; $('nav').hidden = true; } });
   bind(); ready = true; apply(); ui(); if (st.mode === 'ride') openPanel('pause'); else $('start').focus({ preventScroll: true });
-  window.__ride = { get drawn() { return drawn; }, st, set, trail, SIGHTS, get traffic() { return traffic; }, step, get path() { return path; }, city, world, map, keys, renderer, picture, scene, cam, rideFrom, goTo, junction, cornerAhead, turnRound, pull, spawn, grow, setPath, guide, me, openPanel, lane, light, frame() { picture.draw(); }, setSnap() { snap = true; }, P }; if (!window.__still) requestAnimationFrame(t => { last = t; loop(t); });
+  window.__ride = { get drawn() { return drawn; }, st, set, trail, SIGHTS, get traffic() { return traffic; }, step, get path() { return path; }, city, world, map, keys, renderer, picture, scene, cam, rideFrom, goTo, junction, cornerAhead, turnRound, pull, spawn, grow, setPath, guide, me, openPanel, lane, weather, timeAt(h) { opt.when = 'noon'; opt.clock = 0; st.hour = h; }, frame() { picture.draw(); }, setSnap() { snap = true; }, P }; if (!window.__still) requestAnimationFrame(t => { last = t; loop(t); });
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ at: st.mode === 'menu' || st.mode === 'load' ? null : [P.x, P.z, P.dx, P.dz] })); if (hot?.ready) hot.ready(boot); else boot(hot?.data);

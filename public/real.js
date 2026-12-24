@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const rnd = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const sm = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
 const T = new THREE.Matrix4(), QQ = new THREE.Quaternion(), EE = new THREE.Euler();
-export const shared = { t: { value: 0 }, day: { value: 1 }, noise: { value: null } };
+export const shared = { t: { value: 0 }, day: { value: 1 }, noise: { value: null }, wet: { value: 0 }, sky: { value: new THREE.Color() } };
 
 // One repeating picture holds four kinds of noise: r broad patches, g fine grain, b medium grain, a cracks.
 function noiseTexture() {
@@ -155,8 +155,8 @@ export function begin() {
 export function street(bump) {
   const m = new THREE.MeshLambertMaterial({}); m.customProgramCacheKey = () => 'street' + (bump ? 1 : 0);
   m.onBeforeCompile = s => {
-    uses(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR;attribute vec2 aF;varying vec4 vR;varying vec2 vF;varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vR=aR;vF=aF;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vR;varying vec2 vF;varying vec3 vW;uniform sampler2D tN;
+    uses(s); s.uniforms.uWet = shared.wet; s.uniforms.uSkyC = shared.sky; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR;attribute vec2 aF;varying vec4 vR;varying vec2 vF;varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vR=aR;vF=aF;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vR;varying vec2 vF;varying vec3 vW;uniform sampler2D tN;uniform float uWet;uniform vec3 uSkyC;
       float ln(float d,float w,float f){return 1.-smoothstep(w,w+f,abs(d));}`).replace('#include <color_fragment>', `#include <color_fragment>
       vec2 tq=vW.xz;float hgt=0.;float n1=texture2D(tN,tq*.055).r,n2=texture2D(tN,tq*.33).b,n3=texture2D(tN,tq*.47).g,ck=texture2D(tN,tq*.031).a;float o=vR.x,a=vR.y,h=vR.z,k=floor(vR.w+.5),f=max(.012,fwidth(o)),go=smoothstep(1.5,3.,vF.x),mo=vF.y;
       vec3 as=vec3(.150,.147,.142)*(.50+.62*n3+.32*n2);as*=.70+.55*n1;as*=1.-.22*smoothstep(.56,.60,texture2D(tN,tq*.013+.4).r);
@@ -171,8 +171,8 @@ export function street(bump) {
       if(k==3.)y=max(ln(o-.13,.05,f),ln(o+.13,.05,f));
       if(k==4.)w=ln(o,.05,f)*dash;
       float worn=(.62+.28*n1+.32*n3)*(1.-.3*ck),t=clamp(f*3.,0.,1.);w*=mix(1.,.55,t);y*=mix(1.,.6,t);
-      as=mix(as,vec3(.80,.77,.68)*worn,w*go*(.84+.14*n2));as=mix(as,vec3(.86,.47,.035)*worn,y*go*(.86+.12*n2));
-      diffuseColor.rgb=as;hgt=n3*.012-ck*.012;`);
+      as*=1.-.42*uWet;as=mix(as,vec3(.80,.77,.68)*worn,w*go*(.84+.14*n2));as=mix(as,vec3(.86,.47,.035)*worn,y*go*(.86+.12*n2));
+      diffuseColor.rgb=as;hgt=(n3*.012-ck*.012)*(1.-.7*uWet);`).replace('#include <opaque_fragment>', `if(uWet>0.){float fr=pow(1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.),4.),pool=smoothstep(.44,.68,texture2D(tN,vW.xz*.041+.2).r*.75+texture2D(tN,vW.xz*.23).r*.25);outgoingLight=mix(outgoingLight,uSkyC,uWet*clamp(fr*(.45+.45*pool)+pool*.10,0.,.8));} // rain on the road\n#include <opaque_fragment>`);
     if (bump) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {vec3 X=dFdx(-vViewPosition),Y=dFdy(-vViewPosition),r1=cross(Y,normal),r2=cross(normal,X);float dt=dot(X,r1);vec3 gr=sign(dt)*(dFdx(hgt)*r1+dFdy(hgt)*r2);normal=normalize(abs(dt)*normal-gr*smoothstep(60.,15.,-vViewPosition.z));}`);
   }; return m;

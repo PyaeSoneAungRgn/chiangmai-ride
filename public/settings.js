@@ -1,4 +1,5 @@
 // Everything the player can change: shortcuts, riding, picture, sound and what is on the screen. Kept in this browser.
+import { TIMES } from './sky.js';
 const ACTIONS = [
   ['up', 'Faster', ['ArrowUp', 'KeyW']], ['down', 'Slower and stop', ['ArrowDown', 'KeyS']], ['left', 'Steer left', ['ArrowLeft', 'KeyA']], ['right', 'Steer right', ['ArrowRight', 'KeyD']],
   ['stop', 'Stop at a famous place, take the photo', ['Space', 'KeyF']], ['photo', 'Photo anywhere', ['KeyP', '']], ['map', 'Map', ['KeyN', '']], ['time', 'Change the time of day', ['KeyT', '']],
@@ -12,7 +13,11 @@ const PAGES = {
     seg('help', 'Help in bends', 'How much of each bend the bike follows for you', [[.7, 'Less'], [.86, 'Normal'], [.96, 'More']], .86),
     seg('steer', 'Steering', 'How quickly the bike answers', [[.75, 'Relaxed'], [1, 'Normal'], [1.3, 'Quick']], 1),
     seg('traffic', 'Traffic', 'Other people on the road', [[0, 'None'], [3, 'Light'], [99, 'Normal']], 99),
-    seg('clock', 'Time of day', 'Let the day pass while you ride, or keep it as it is', [[1, 'Moves on'], [0, 'Stays']], 1)] },
+    seg('top', 'Top speed', 'How fast the bike goes when you hold Faster, in km/h. Bends are harder above 85.', [[60, '60'], [85, '85'], [100, '100'], [120, '120']], 85)] },
+  sky: { name: 'Time, weather', rows: [
+    seg('when', 'Time of day', 'Now follows the real time in Chiang Mai', TIMES.map(([id, name]) => [id, name]), 'now'),
+    seg('clock', 'A time you picked', 'Let the day pass while you ride, or keep it as it is', [[1, 'Moves on'], [0, 'Stays']], 1),
+    seg('weather', 'Weather', 'Live follows the real weather in Chiang Mai.', [['live', 'Live'], ['clear', 'Clear'], ['cloudy', 'Cloudy'], ['mist', 'Mist'], ['rain', 'Rain'], ['storm', 'Storm']], 'live')] },
   picture: { name: 'Picture', rows: [
     seg('quality', 'Picture quality', 'Auto keeps the computer cool. High is sharper but makes it work much harder.', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'auto'),
     seg('rate', 'Smoothness', 'Pictures a second. 30 keeps the computer cool. 60 is smoother but about twice the work.', [[30, '30'], [60, '60']], 30),
@@ -56,8 +61,8 @@ export class Settings {
     if (this.page === 'picture' && this.needsReload()) { const d = make('div', 'setNote', 'Some of this changes the next time the game loads. '), b = make('button', 'soft', 'Load again now'); b.onclick = () => location.reload(); d.append(b); body.append(d); }
     const foot = make('div', 'setFoot'), say = make('p', 'setSay', this.say || ''); say.setAttribute('role', 'status'); const b = make('button', 'soft', this.page === 'controls' ? 'Reset the controls' : 'Reset this page'); b.onclick = () => this.reset(); foot.append(b, say); body.append(foot); if (focus) body.querySelector(focus)?.focus({ preventScroll: true });
   }
-  title(r) { const d = make('div', 'setName'); d.append(make('b', '', r.name)); if (r.note) d.append(make('span', '', r.note)); return d; }
-  choice(r) { const row = make('div', 'setRow'), g = make('div', 'seg'); g.style.gridTemplateColumns = `repeat(${r.opts.length},1fr)`; g.setAttribute('role', 'group'); g.setAttribute('aria-label', r.name); for (const [v, t] of r.opts) { const b = make('button', '', t); b.dataset.set = r.id + ':' + v; b.setAttribute('aria-pressed', this.v[r.id] === v); b.onclick = () => { this.set(r.id, v); this.draw(`[data-set="${r.id}:${v}"]`); }; g.append(b); } row.append(this.title(r), g); return row; }
+  title(r) { const d = make('div', 'setName'); d.append(make('b', '', r.name)); const note = this.about?.(r.id) || r.note; if (note) { const n = make('span', '', note); n.dataset.about = r.id; d.append(n); } return d; }
+  choice(r) { const row = make('div', 'setRow'), g = make('div', 'seg'); g.style.gridTemplateColumns = `repeat(${r.opts.length > 4 ? 3 : r.opts.length},1fr)`; g.setAttribute('role', 'group'); g.setAttribute('aria-label', r.name); for (const [v, t] of r.opts) { const b = make('button', '', t); b.dataset.set = r.id + ':' + v; b.setAttribute('aria-pressed', this.v[r.id] === v); b.onclick = () => { this.set(r.id, v); this.draw(`[data-set="${r.id}:${v}"]`); }; g.append(b); } row.append(this.title(r), g); return row; }
   slide(r) { const row = make('label', 'setRow'), w = make('div', 'setSlide'), i = make('input'), o = make('output', '', this.v[r.id] + '%'); Object.assign(i, { type: 'range', min: 0, max: 100, step: 5, value: this.v[r.id] }); i.dataset.set = r.id; i.oninput = () => { o.textContent = i.value + '%'; this.set(r.id, +i.value); }; w.append(i, o); row.append(this.title(r), w); return row; }
   shortcuts() {
     const t = make('div', 'keys'); for (const [id, name] of ACTIONS) { const row = make('div', 'setRow keyRow'), w = make('div', 'keyPair'); row.append(make('div', 'setName', name)); this.keys[id].forEach((c, i) => { const on = this.wait?.id === id && this.wait.i === i, fixed = id === 'pause' && !i, b = make(fixed ? 'span' : 'button', 'keyCap' + (on ? ' on' : c ? '' : ' none'), on ? 'Press a key' : this.label(c) || 'Add'); if (!fixed) { b.dataset.key = id + i; b.setAttribute('aria-label', `${name}: ${c ? this.label(c) : 'no key'}. Change`); b.onclick = () => { this.wait = on ? null : { id, i }; this.say = on ? '' : 'Press the new key. Esc cancels, Backspace clears it.'; this.draw(`[data-key=${id}${i}]`); }; } w.append(b); }); row.append(w); t.append(row); } return t;
