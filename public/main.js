@@ -82,13 +82,13 @@ function setup() {
       }` })); sky.frustumCulled = false; { const last = new THREE.Group(); last.renderOrder = 90; /* last, so only the open sky is worked out */ last.add(sky); scene.add(last); }
   head = new THREE.SpotLight('#ffe9c4', 0, 95, .42, 1, 1.15); warm = new THREE.PointLight('#ffb45e', 0, 60, 1.5); crown = new THREE.PointLight('#ffc061', 0, 90, 1.4); scene.add(head, head.target, warm, crown);
   rain = new Rain(scene, low ? 700 : 1300); glows = new Lamps(scene, glowTex(), 12); st.hour = timeOf(opt.when); weather.ask(); setInterval(() => { if (!document.hidden) weather.ask(); }, 60000);
-  addEventListener('resize', size); size();
+  addEventListener('resize', size); size(); addEventListener('resize', () => { homeTop = undefined; dirty = 3; }); document.fonts.ready.then(() => { homeTop = undefined; });
 }
 const SUN = new THREE.Vector3(.62, .55, -.2).normalize();
 function size() { const w = innerWidth, h = innerHeight; dirty = 3; renderer.setPixelRatio(sharp()); renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = baseFov(); cam.updateProjectionMatrix(); map?.draw(); }
 const baseFov = () => innerWidth < innerHeight ? 70 : 56;
 const sunk = e => city.f[e] & F.RAISED ? 0 : .022 * city.c[e]; // smaller roads are drawn a little lower, and wheels must touch them
-let underMat; function under(w, l) { // the soft dark patch right under a vehicle, there in every light
+let homeTop, underMat; function under(w, l) { // the soft dark patch right under a vehicle, there in every light
   underMat ||= new THREE.MeshBasicMaterial({ map: poolTex(), alphaMap: null, color: '#000000', transparent: true, opacity: .62, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); const o = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), underMat); o.position.y = .025; return o;
 }
 function makeBike() {
@@ -259,7 +259,10 @@ function camera(dt) {
   const f = baseFov() + (st.mode === 'photo' ? 0 : st.v * .1); if (Math.abs(f - cam.fov) > .05) { cam.fov += (f - cam.fov) * Math.min(1, 3 * dt); cam.updateProjectionMatrix(); } sky.position.copy(cam.position);
 }
 function homeFrame(e, l) { // the scooter stands clear of the words: to the right on a wide screen, above them on a tall one
-  const [dx, dz] = HOMEVIEW.face; if (innerWidth < innerHeight) { l.y -= 7; e.y += .6; return; } const s = innerHeight < 480 ? 2.2 : .9; for (const v of [e, l]) { v.x += dz * s; v.z -= dx * s; }
+  const [dx, dz] = HOMEVIEW.face; if (innerWidth < innerHeight) { // tilt the view so the scooter is in the middle of the free part above the words
+    e.y = Math.max(P.y + 2.5, world.groundH(e.x, e.z) + .7);
+    if (homeTop === undefined) homeTop = document.querySelector('.menu .th').getBoundingClientRect().top / innerHeight || .45; const far = Math.hypot(P.x - e.x, P.z - e.z), up = 1 - 2 * clamp(homeTop - .13, .16, .5), a = Math.atan2(e.y - P.y - .75, far) + Math.atan(up * Math.tan(baseFov() * Math.PI / 360)), d = Math.hypot(l.x - e.x, l.z - e.z); l.y = e.y - Math.tan(a) * d; return;
+  } const s = innerHeight < 480 ? innerWidth < 760 ? 3.7 : 2.8 : .9; for (const v of [e, l]) { v.x += dz * s; v.z -= dx * s; }
 }
 function photoCam(e, l, m = st.stop, yaw = st.yaw, pitch = st.pitch) {
   let dx, dz; if (m.face) { [dx, dz] = m.face; } else if (m.x === undefined || Math.hypot(m.x - P.x, m.z - P.z) < 3) { dx = P.dx; dz = P.dz; } else { dx = m.x - P.x; dz = m.z - P.z; if (m.id === 'temple') { dx += Math.sin(m.ry) * -30; dz += Math.cos(m.ry) * -30; } }
@@ -277,7 +280,10 @@ function shoot() {
 }
 let tt; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2600); }
 // ---- interface
-function ui() { document.body.dataset.mode = st.mode === 'turn' ? 'ride' : st.mode; $('thumb').hidden = true; if (st.mode !== 'photo') sound.hush(st.mode === 'menu' || st.paused); }
+let lamp = null, lampAsk = false; async function awake() { // a phone's screen would switch itself off while the bike cruises
+  const want = st.mode !== 'menu' && st.mode !== 'load' && !st.paused && !document.hidden; if (!want) { lamp?.release().catch(() => { }); lamp = null; return; } if (lamp && !lamp.released || lampAsk || !navigator.wakeLock) return; lampAsk = true; try { lamp = await navigator.wakeLock.request('screen'); } catch { lamp = null; } lampAsk = false;
+}
+function ui() { awake(); document.body.dataset.mode = st.mode === 'turn' ? 'ride' : st.mode; $('thumb').hidden = true; if (st.mode !== 'photo') sound.hush(st.mode === 'menu' || st.paused); }
 const far = d => d > 950 ? (d / 1000).toFixed(d > 9950 ? 0 : 1) + ' km' : Math.max(10, Math.round(d / 10) * 10) + ' m', put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 function plate(id, o, j) { const b = $(id); b.hidden = !o; if (!o) return; put(id + 'Name', city.title(o.e)); b.classList.toggle('on', o.e === st.route?.steps[st.route.i + 1]?.e); put(id + 'Far', far(j.d)); }
 function hud() {
@@ -298,7 +304,7 @@ function closePanel() { showPanel(trail.pop() || null, true); }
 function showPanel(id, again) {
   dirty = 3;
   if (map) map.choosing = id === 'bigmap' && trail.includes('begin'); document.body.classList.toggle('choosing', !!map?.choosing); set.wait = null; for (const k in keys) keys[k] = 0;
-  for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== id; $('shade').hidden = !id || id === 'bigmap'; st.paused = !!id; if (id) $('toast').classList.remove('on'); sound.hush(!!id || st.mode === 'menu'); if (id === 'album') album(); if (id === 'bigmap') map.open(me()); if (id === 'pause' || id === 'begin') clock(); if (id === 'begin' && !again) chooser.open(); if (id === 'settings') set.open($('settings'));
+  for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== id; $('shade').hidden = !id || id === 'bigmap'; st.paused = !!id; if (id) $('toast').classList.remove('on'); sound.hush(!!id || st.mode === 'menu'); awake(); if (id === 'album') album(); if (id === 'bigmap') map.open(me()); if (id === 'pause' || id === 'begin') clock(); if (id === 'begin' && !again) chooser.open(); if (id === 'settings') set.open($('settings'));
   if (id && id !== 'bigmap') (id === 'settings' ? $('setTabs').querySelector('[tabindex="0"]') : id === 'begin' ? $('areas').firstChild : $(id).querySelector('button'))?.focus({ preventScroll: true });
 }
 function album() { const A = SIGHTS.filter(m => st.photos[m.id]).map(m => [m.name, st.photos[m.id]]), B = Object.entries(st.photos).filter(([k]) => k.startsWith('p:')).map(([, p]) => [p.name, p.src]), all = [...A, ...B]; $('albumLead').textContent = all.length ? `${A.length} of ${SIGHTS.length} famous places photographed.` : 'No photos yet. Stop at a famous place, or press Photo anywhere on the road.'; const g = $('grid'); g.textContent = ''; all.forEach(([n, src], i) => { const f = document.createElement('figure'), im = new Image(); im.src = src; im.alt = 'Your photo at ' + n; const c = document.createElement('figcaption'); c.textContent = n; f.append(im, c); f.style.setProperty('--r', [-1.2, .8, -.5, 1.3][i % 4] + 'deg'); g.append(f); }); }
@@ -328,9 +334,10 @@ function bind() {
     if (act === 'settings') openPanel('settings'); else if (act === 'sound') { toggleSound(); toast(sound.on ? 'Sound on' : 'Sound off'); } else if (st.mode === 'menu') return; else if (act === 'pause') openPanel('pause'); else if (act === 'stop') action(); else if (act === 'map') openPanel('bigmap'); else if (act === 'photo') freePhoto(); else if (act === 'time') nextDay(); e.preventDefault();
   });
   addEventListener('keyup', e => { const act = set.action(e.code); if (HOLDS[act]) keys[act] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; }); $('view').addEventListener('pointerdown', () => document.activeElement?.blur?.());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if ((st.mode === 'ride' || st.mode === 'turn') && !st.paused) openPanel('pause'); sound.ctx?.suspend(); } else sound.ctx?.resume(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if ((st.mode === 'ride' || st.mode === 'turn') && !st.paused) openPanel('pause'); sound.ctx?.suspend(); } else sound.ctx?.resume(); awake(); });
   for (const b of document.querySelectorAll('[data-k]')) { const k = b.dataset.k, up = () => { keys[k] = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys[k] = 1; b.classList.add('on'); }); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('contextmenu', e => e.preventDefault()); }
   chooser = new StartScreen({ $, sights: SIGHTS, last: lastPlace, go: startAt, map: () => openPanel('bigmap', true) }); $('start').onclick = () => openPanel('begin'); $('miniBtn').onclick = () => openPanel('bigmap'); $('setBtn').onclick = () => openPanel('settings'); $('set2').onclick = () => openPanel('settings', true); $('begin2').onclick = () => openPanel('begin', true);
+  { const el = document.documentElement, b = $('fullBtn'); if (document.fullscreenEnabled && touch) { b.hidden = false; b.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen({ navigationUI: 'hide' })).catch(() => { }); document.addEventListener('fullscreenchange', () => { b.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; }); } }
   $('albumBtn').onclick = () => openPanel('album'); $('album2').onclick = () => openPanel('album', true); $('map2').onclick = () => openPanel('bigmap'); $('menuBtn').onclick = () => openPanel('pause'); $('resume').onclick = () => openPanel(null); $('photoBtn').onclick = freePhoto; $('navEnd').onclick = () => { st.route = null; $('nav').hidden = true; };
   $('home').onclick = () => { openPanel(null); if (st.mode === 'turn') settle(path); st.route = null; $('nav').hidden = true; goHome(); }; for (const b of document.querySelectorAll('.x')) b.onclick = closePanel; $('shade').onclick = closePanel; $('pull').onclick = action; $('go').onclick = () => { st.mode = 'ride'; ui(); }; $('shot').onclick = shoot; $('soundBtn').onclick = toggleSound; for (const b of document.querySelectorAll('[data-when]')) b.onclick = () => set.set('when', b.dataset.when);
   $('colors').innerHTML = COLORS.map(([n, c], i) => `<button type="button" aria-label="${n} scooter" style="--c:${c}" data-c="${i}"></button>`).join(''); const mark = () => document.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.c === st.color)); mark(); $('colors').onclick = e => { const i = e.target.dataset.c; if (i == null) return; st.color = +i; store.set('color', st.color); makeBike(); mark(); };
