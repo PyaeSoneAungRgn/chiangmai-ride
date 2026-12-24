@@ -22,6 +22,10 @@ const COLOUR = {
     vec3 base=mix(diffuseColor.rgb,vec3(.115,.125,.050),leafy*.62);float grey=1.-smoothstep(.05,.13,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b)));base=mix(mix(base*vec3(.80,.86,.62),base*vec3(1.12,.92,.62),smoothstep(.44,.60,n1)),base*mix(vec3(.62,.60,.56),vec3(.92,.88,.80),smoothstep(.40,.62,n1)),grey);base=mix(base,vec3(.20,.145,.085),smoothstep(.52,.72,n2*.35+n1*.7)*mix(.55,.22,grey));base*=.55+.85*n3;
     vec3 wood=vec3(.055,.088,.036)*(.45+1.1*texture2D(tN,tq*.021).b)*(.75+.5*n1);
     diffuseColor.rgb=mix(base,wood,leafy*away);hgt=n3*.05+n2*.05;`,
+  land: `float n1=texture2D(tN,tq*.028).r,n2=texture2D(tN,tq*.021).b;
+    float away=smoothstep(260.,620.,-vViewPosition.z),leafy=smoothstep(.0,.05,diffuseColor.g-diffuseColor.r);
+    vec3 base=mix(diffuseColor.rgb,vec3(.115,.125,.050),leafy*.62);float grey=1.-smoothstep(.05,.13,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b)));base=mix(mix(base*vec3(.80,.86,.62),base*vec3(1.12,.92,.62),smoothstep(.44,.60,n1)),base*mix(vec3(.62,.60,.56),vec3(.92,.88,.80),smoothstep(.40,.62,n1)),grey);base=mix(base,vec3(.20,.145,.085),smoothstep(.52,.72,n1*.7+.175)*mix(.55,.22,grey))*.975;
+    diffuseColor.rgb=mix(base,vec3(.055,.088,.036)*(.45+1.1*n2)*(.75+.5*n1),leafy*away);`, // the same land seen from far away, without the fine grain
   road: `float n1=texture2D(tN,tq*.055).r,n2=texture2D(tN,tq*.33).b,n3=texture2D(tN,tq*.47).g,ck=texture2D(tN,tq*.031).a;
     float L=dot(diffuseColor.rgb,vec3(.333)),paint=smoothstep(.24,.42,max(diffuseColor.r,L));float wx=vMapUv.x,wear=0.;for(int i=0;i<4;i++){float c=i==0?.2:i==1?.37:i==2?.63:.8;wear+=exp(-pow((wx-c)*20.,2.));}
     vec3 as=vec3(.150,.147,.142)*(.50+.62*n3+.32*n2);as*=.70+.55*n1;as*=1.-.18*wear*(.5+n1);as*=1.-.22*smoothstep(.56,.60,texture2D(tN,tq*.013+.4).r);as*=1.-.55*ck;
@@ -92,13 +96,13 @@ const CROWN = [
   [[0, 10, 0, 2, 2.4], [1, 8.3, .5, 1.6, 1.6], [-.9, 8.8, -.4, 1.5, 1.6], [.1, 12, .1, 1.3, 1.5]], null,
   Array.from({ length: 6 }, (_, i) => { const a = i * 1.05, r = 1.5 + i % 2 * .7; return [Math.cos(a) * r, 6 + i % 3, Math.sin(a) * r, 1.1, 1.8]; }),
   [[0, .5, 0, 1.1, .85], [.8, .35, .4, .75, .6], [-.6, .3, -.5, .7, .55]]];
-export function treeShapes(count, size) {
+export function treeShapes(count, size, sides = 7) {
   const BARK = '#cdb49f'; return CROWN.map((blobs, k) => {
     const g = new Cards(), R = rnd(9 + k); const push = (x, y, z, s, nx, ny, nz, v, t) => { T.compose(new THREE.Vector3(x, y, z), QQ.setFromEuler(EE.set((R() - .5) * 1.5, R() * 6.3, R() * 6.3)), new THREE.Vector3(s, s, s)); g.card(T, nx * .8, ny * .8 + .35, nz * .8, v * (1 + t * .12), v, v * (1.12 - t * .3)); };
-    if (!blobs) { g.tube(BARK, [0, -1, 0], [.25, 7, 0], .2, .13); for (let i = 0; i < 11; i++) { const a = i * .571, up = i % 2 ? .5 : .15; for (let j = 0; j < 4; j++) { const d = .5 + j * .72, y = 7.1 + up * d - d * d * .16; T.compose(new THREE.Vector3(.25 + Math.cos(a) * d, y, Math.sin(a) * d), QQ.setFromEuler(EE.set(Math.PI / 2 - .2, 0, 0)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), up * .5 - d * .3)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a)), new THREE.Vector3(1, 1, 1)); g.card(T, Math.cos(a) * .3, .9, Math.sin(a) * .3, .95, 1, .8, .5, .42 - j * .06); } } return g.geo(); }
-    if (k === 0) { g.tube(BARK, [0, -1, 0], [0, 4.4, 0], .3, .19); g.tube(BARK, [0, 2.9, 0], [1.4, 4.5, .7], .13, .06, 5); g.tube(BARK, [0, 3.1, 0], [-1.3, 4.7, -.6], .13, .06, 5); } if (k === 1) g.tube(BARK, [0, -1, 0], [0, 10, 0], .27, .13); if (k === 3) blobs.forEach(([x, y, z]) => g.tube('#c9d487', [x * .2, -1, z * .2], [x, y, z], .07, .045, 5));
+    if (!blobs) { g.tube(BARK, [0, -1, 0], [.25, 7, 0], .2, .13, sides); for (let i = 0; i < 11; i++) { const a = i * .571, up = i % 2 ? .5 : .15; for (let j = 0; j < 4; j++) { const d = .5 + j * .72, y = 7.1 + up * d - d * d * .16; T.compose(new THREE.Vector3(.25 + Math.cos(a) * d, y, Math.sin(a) * d), QQ.setFromEuler(EE.set(Math.PI / 2 - .2, 0, 0)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), up * .5 - d * .3)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a)), new THREE.Vector3(1, 1, 1)); g.card(T, Math.cos(a) * .3, .9, Math.sin(a) * .3, .95, 1, .8, .5, .42 - j * .06); } } return g.geo(); }
+    if (k === 0) { g.tube(BARK, [0, -1, 0], [0, 4.4, 0], .3, .19, sides); if (sides > 3) g.tube(BARK, [0, 2.9, 0], [1.4, 4.5, .7], .13, .06, 5); if (sides > 3) g.tube(BARK, [0, 3.1, 0], [-1.3, 4.7, -.6], .13, .06, 5); } if (k === 1) g.tube(BARK, [0, -1, 0], [0, 10, 0], .27, .13, sides); if (k === 3 && sides > 3) blobs.forEach(([x, y, z]) => g.tube('#c9d487', [x * .2, -1, z * .2], [x, y, z], .07, .045, 5));
     const top = Math.max(...blobs.map(b => b[1] + b[4])), lo = Math.min(...blobs.map(b => b[1] - b[4]));
-    for (const [x, y, z, r, h] of blobs) for (let i = 0; i < count * (k === 4 || k === 3 ? .6 : 1); i++) { const u = R() * 2 - 1, a = R() * 6.283, s = Math.sqrt(1 - u * u), q = .6 + R() * .46, nx = s * Math.cos(a), nz = s * Math.sin(a), Y = y + u * h * q, t = (Y - lo) / (top - lo); push(x + nx * r * q, Y, z + nz * r * q, r * (.42 + R() * .3) * size, nx, u, nz, .56 + .56 * t + (R() - .5) * .2, t); }
+    for (const [x, y, z, r, h] of blobs) for (let i = 0; i < Math.max(1, count * (k === 4 || k === 3 ? .6 : 1)); i++) { const u = R() * 2 - 1, a = R() * 6.283, s = Math.sqrt(1 - u * u), q = .6 + R() * .46, nx = s * Math.cos(a), nz = s * Math.sin(a), Y = y + u * h * q, t = (Y - lo) / (top - lo); push(x + nx * r * q, Y, z + nz * r * q, r * (.42 + R() * .3) * size, nx, u, nz, .56 + .56 * t + (R() - .5) * .2, t); }
     return g.geo();
   });
 }
@@ -128,7 +132,7 @@ export class Picture {
       float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);} float lin(vec2 u){float d=texture2D(z,u).x;return near*far/(far-d*(far-near));} float lum(vec3 q){return dot(q,vec3(.299,.587,.114));}
       void main(){vec3 q=texture2D(c,v).rgb;float d=lin(v);if(d<110.){float s=0.,j=h1(v*917.)*6.28;for(int i=0;i<8;i++){float a=float(i)*2.4+j,r=sqrt((float(i)+.5)/8.),e=d-lin(v+vec2(cos(a),sin(a)*px.y/px.x)*.7*r/d);s+=smoothstep(.04,.35,e)*smoothstep(2.6,.8,e);}q*=mix(1.,1.-s/8.,.62*smoothstep(110.,35.,d));}
         q=q*1.16+texture2D(b,v).rgb*.08;float l=lum(q);q=max(vec3(0.),mix(vec3(l),q,.93));q*=mix(vec3(.95,.99,1.06),vec3(1.05,1.01,.93),smoothstep(.05,.7,l));vec2 w=v-.5;q*=1.-dot(w,w)*.45;gl_FragColor=vec4(q,1.);
-        #include <tonemapping_fragment>
+        gl_FragColor.rgb=ACESFilmicToneMapping(gl_FragColor.rgb);
         #include <colorspace_fragment>
         gl_FragColor.rgb+=(h1(v*913.)-.5)*.012;}` });
   }
@@ -142,7 +146,10 @@ export class Picture {
   free() { if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); this.a.dispose(); this.b.dispose(); this.rt = null; this.w = 0; } }
   off() { this.free(); this.on = false; }
 }
-export function begin() { shared.noise.value = noiseTexture(); }
+// Film-like colour, worked out while each surface is drawn. This replaces the separate finishing pass, which kept laptops hot.
+export function begin() {
+  shared.noise.value = noiseTexture(); const C = THREE.ShaderChunk, plain = 'vec3 CustomToneMapping( vec3 color ) { return color; }'; if (C.tonemapping_pars_fragment.includes(plain)) C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(plain, `vec3 CustomToneMapping(vec3 q){q*=1.13;float l=dot(q,vec3(.299,.587,.114));q=max(vec3(0.),mix(vec3(l),q,.95));q*=mix(vec3(.95,.99,1.06),vec3(1.05,1.01,.93),smoothstep(.05,.7,l));return ACESFilmicToneMapping(q);}`);
+}
 // Streets: every line on the road is worked out from how far across and along it a point is, so it stays sharp and stops at junctions.
 // aR: metres right of the middle, metres along, half width, kind of road; aF: metres to the next junction, motorcycle lane width.
 export function street(bump) {

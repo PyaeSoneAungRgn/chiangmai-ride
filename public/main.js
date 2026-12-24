@@ -15,15 +15,15 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('doi-su
 const COLORS = [['Sky', '#3f9fb5'], ['Red', '#c8322b'], ['Mango', '#f0a92b'], ['Jade', '#2f8a66'], ['Cream', '#efe3c6']], KMH = 3.6, TOP = 85 / KMH;
 const st = { mode: 'load', s: 0, off: 0, rel: 0, v: 0, lean: 0, roll: 0, bar: 0, fork: 0, stop: null, yaw: 0, pitch: 0, color: store.get('color', 0), photos: store.get('photos', {}), time: 0, day: .12, dayWay: 1, km: 0, route: null, hold: 0 };
 const keys = {}, sound = new Sound(); sound.on = store.get('sound', true);
-const set = new Settings({ store, touch, changed: id => apply(id), needsReload: () => lowNow() !== low || edges !== (opt.quality === 'medium') }), opt = set.v, lowNow = () => opt.quality === 'low' || opt.quality === 'auto' && weak, low = lowNow(), edges = opt.quality === 'medium', CRUISE = () => opt.cruise / KMH;
+const set = new Settings({ store, touch, changed: id => apply(id), needsReload: () => lowNow() !== low || edges !== (!lowNow() && opt.quality !== 'high') }), opt = set.v, lowNow = () => opt.quality === 'low' || opt.quality === 'auto' && weak, low = lowNow(), edges = !low && opt.quality !== 'high', CRUISE = () => opt.cruise / KMH;
 let ready = false, chooser, dirty = 0, share = 1; // dirty: pictures still to draw while paused; share: lowered when the game runs slowly
-function sharp() { // how many screen dots to draw. Auto stops at 2 million a picture, which keeps laptops cool.
-  const q = opt.quality, most = q === 'low' ? 1 : q === 'medium' ? 1.25 : q === 'high' ? 1.75 : weak ? 1.5 : Math.min(1.5, Math.max(.9, Math.sqrt(2e6 / (innerWidth * innerHeight)))); return Math.max(.7, Math.min(devicePixelRatio, most) * share);
+function sharp() { // how many screen dots to draw. Auto stops at 1.5 million a picture, which keeps laptops cool.
+  const q = opt.quality, most = q === 'low' ? 1 : q === 'medium' ? 1.25 : q === 'high' ? 1.75 : weak ? 1.5 : Math.min(1.5, Math.max(.8, Math.sqrt(1.5e6 / (innerWidth * innerHeight)))); return Math.max(.7, Math.min(devicePixelRatio, most) * share);
 }
 function apply(id) { // a setting was changed, or the game has just started
   if (!ready) return; const all = !id; dirty = 3; if (all || id === 'all' || id === 'music' || id === 'fx') sound.volume(opt); if (all || id === 'keys') hints(); if (all || id === 'swap') document.body.classList.toggle('swap', !!opt.swap);
   if (all || id === 'mini') $('miniBtn').hidden = !opt.mini; if (all || id === 'cam') snap = true; if (all || id === 'traffic') traffic.forEach((t, i) => { if (i >= opt.traffic) { t.path = null; t.m.visible = false; } });
-  if (all || id === 'quality') { const q = opt.quality, weakNow = lowNow(); slow = frames = 0; share = 1; picture.on = q === 'high' || q === 'auto' && !weak; picture.fine = q === 'high'; picture.free(); sun.castShadow = !weakNow; world.radius = q === 'low' ? 260 : weakNow ? 330 : q === 'medium' ? 400 : 500; size(); }
+  if (all || id === 'quality') { const q = opt.quality, weakNow = lowNow(); slow = frames = 0; share = 1; picture.on = q === 'high'; picture.fine = q === 'high'; picture.free(); sun.castShadow = !weakNow; world.radius = q === 'low' ? 260 : weakNow ? 330 : q === 'high' ? 500 : 400; size(); }
 }
 function hints() { // wherever the game names a key, it names the one the player chose
   const k = id => set.key(id), both = (a, b) => [k(a), k(b)].filter(Boolean).join(' '), rows = [[both('left', 'right'), 'Steer'], [both('up', 'down'), 'Faster, slower'], [both('left', 'right') && 'Hold ' + both('left', 'right'), 'Turn into the street at a corner'], [k('down') && both('left', 'right') && `${k('down')} with ${both('left', 'right')}`, 'Turn round'], [k('map'), 'Map'], [k('photo'), 'Photo'], [k('settings'), 'Settings']];
@@ -42,15 +42,19 @@ const C1 = new THREE.Color();
 function light(t) {
   let i = 0; while (i < SKY.length - 2 && SKY[i + 1].t < t) i++; const a = SKY[i], b = SKY[i + 1], k = clamp((t - a.t) / (b.t - a.t), 0, 1), l = n => C1.copy(a[n]).lerp(b[n], k), u = sky.material.uniforms;
   u.top.value.copy(l('top')); u.mid.value.copy(l('mid')); u.low.value.copy(l('low')); scene.fog.color.copy(l('fog')); u.fog.value.copy(scene.fog.color); sun.color.copy(l('sun')); hemi.color.copy(l('hs')); hemi.groundColor.copy(l('hg')); sun.intensity = mix(a.si, b.si, k); hemi.intensity = mix(a.hi, b.hi, k) * 1.4; u.glow.value = 1 - t * .55; u.stars.value = smooth(.88, 1, t); u.cl.value.copy(l('cl')); u.cs.value.copy(l('cs')); sunAt(t); u.sun.value.copy(SUN); shared.day.value = Math.min(1, sun.intensity / 3); paint.envMapIntensity = .25 + .75 * shared.day.value; world.wet.userData.sky.value.copy(l('mid')).lerp(C1.copy(a.low).lerp(b.low, k), .45);
-  const n = smooth(.6, .95, t); world.night(n); head.intensity = n * 260; warm.intensity = n * 170; crown.intensity = n * 1500; return n;
+  const n = smooth(.6, .95, t); world.night(n); head.intensity = n * 260; warm.intensity = n * 170; crown.intensity = n * 1500; lamps(t, n > 0); return n;
+}
+let lampsReady = false;
+function lamps(t, on) { // by day the lamps are left out of every surface. The evening version is prepared a little before dusk, so nothing stops.
+  if (!lampsReady && t > .5 && ready) { lampsReady = true; head.visible = warm.visible = crown.visible = true; renderer.compile(scene, cam); } head.visible = warm.visible = crown.visible = on;
 }
 function setup() {
   renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: edges, powerPreference: 'default' });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+  renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.12;
   scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#c3d0d8', .00015); cam = new THREE.PerspectiveCamera(58, 1, .3, 18000);
   begin(); paint = shiny(skyLight(renderer)); picture = new Picture(renderer, scene, cam, true);
   hemi = new THREE.HemisphereLight('#cfe3ee', '#b99a72', 1.2); sun = new THREE.DirectionalLight('#ffd49a', 2.6); scene.add(hemi, sun, sun.target);
-  { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = !low; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 420 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .3; }
+  { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = !low; sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 10, far: 420 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .3; }
   sky = new THREE.Mesh(new THREE.SphereGeometry(14000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, fog: { value: new THREE.Color() }, sun: { value: SUN.clone() }, glow: { value: 1 }, stars: { value: 0 }, cl: { value: new THREE.Color() }, cs: { value: new THREE.Color() }, clouds: { value: cloudTexture(renderer) } },
     vertexShader: 'varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `varying vec3 d; uniform vec3 top,mid,low,fog,sun,cl,cs; uniform float glow,stars; uniform sampler2D clouds;
@@ -115,7 +119,7 @@ function guide() { // the next turn on the planned way
 const KINDS = [b => songthaew(b), b => scooterTraffic(b, '#2f6fb0', '#e8e3d8'), b => scooterTraffic(b, '#c8322b', '#f2c14e'), b => car(b, '#c9ced2'), b => tuktuk(b), b => scooterTraffic(b, '#f0a92b', '#3d6ea8'), b => car(b, '#7f8a94')], SMALL = [1, 2, 5];
 const small = t => SMALL.includes(t.kind), wideOf = t => small(t) ? .85 : 1.45; // how close the bike may pass, middle to middle
 function makeTraffic() {
-  const list = low ? [0, 1, 3, 2, 5, 6] : [0, 1, 3, 2, 4, 5, 6, 1]; st.rand = rand(99); const geos = new Map(); for (const k of list) { if (!geos.has(k)) { const b = new Build(true); KINDS[k](b); const g = b.geo(); g.computeBoundingBox(); geos.set(k, g); } const g = geos.get(k), m = new THREE.Mesh(g, paint); m.castShadow = true; m.rotation.order = 'YXZ'; m.visible = false; scene.add(m); traffic.push({ m, kind: k, len: g.boundingBox.max.z - g.boundingBox.min.z, path: null, s: 0, off: 0, now: 0, x: 0, z: 0, wait: 0 }); }
+  const list = low ? [0, 1, 3, 2, 5, 6] : [0, 1, 3, 2, 4, 5, 6, 1]; st.rand = rand(99); const geos = new Map(), far = new Map(); for (const k of list) { if (!geos.has(k)) { const b = new Build(true); KINDS[k](b); const g = b.geo(); g.computeBoundingBox(); geos.set(k, g); const f = new Build(); KINDS[k](f); far.set(k, f.geo()); } const g = geos.get(k), m = new THREE.Mesh(g, paint); m.castShadow = true; m.rotation.order = 'YXZ'; m.visible = false; scene.add(m); traffic.push({ m, near: g, far: far.get(k), kind: k, len: g.boundingBox.max.z - g.boundingBox.min.z, path: null, s: 0, off: 0, now: 0, x: 0, z: 0, wait: 0 }); }
 }
 function spawn(t, first) {
   const R = st.rand, i = traffic.indexOf(t); t.path = null; t.m.visible = false; if (i >= opt.traffic) return; const it = path.item(st.s), hill = P.y > HILL + 6; if (hill && i > 1) return; let e, way, along;
@@ -144,7 +148,7 @@ function moveTraffic(dt) {
     if (dist < 9 && riding && Math.abs(t.y - P.y) < 3) { // a last bit of elbow room: the vehicle makes way when the two would touch
       const f = -dx * hx - dz * hz, l = dx * hz - dz * hx, w = (small(t) ? .7 : 1.2) + .3; if (Math.abs(f) < t.len / 2 + 1 && Math.abs(l) < w) { t.dodge -= (Math.sign(l) || 1) * Math.min(w - Math.abs(l), 5.5 * dt); if (f > 0) t.now = Math.max(0, t.now - 9 * dt); }
     }
-    p.pos(t.s, t.off + t.dodge, TP); t.x = TP.x; t.y = TP.y; t.z = TP.z; t.hx = TP.dx; t.hz = TP.dz; t.m.position.set(TP.x, TP.y, TP.z); t.m.rotation.set(-Math.atan(TP.slope), TP.head, 0);
+    p.pos(t.s, t.off + t.dodge, TP); t.x = TP.x; t.y = TP.y; t.z = TP.z; t.hx = TP.dx; t.hz = TP.dz; t.m.geometry = Math.hypot(t.x - P.x, t.z - P.z) < 55 ? t.near : t.far; t.m.position.set(TP.x, TP.y, TP.z); t.m.rotation.set(-Math.atan(TP.slope), TP.head, 0);
     if (!near || st.mode !== 'ride') { t.beside = near && Math.abs(g) < len + .5; continue; }
     if (dir > 0 && g > -len - 2 && g < 24 && side < 4) st.passing = true;
     if (dir === 0) { if (g > 0 && side < t.len / 2 + 1.1) { const cap = Math.sqrt(9 * Math.max(0, g - 3.4)); if (st.v > cap) st.v = Math.max(cap, st.v - 11 * dt); } continue; }
@@ -261,7 +265,7 @@ function hud() {
   $('speed').textContent = Math.round(st.v * KMH); const e = path.edge(st.s), n = city.name(e); put('road', city.title(e)); put('roadTh', n?.[1] && n[1] !== n[0] ? n[1] : '');
   const j = st.mode === 'ride' && opt.signs ? junction() : null; plate('left', j?.left, j); plate('right', j?.right, j); const h = st.mode === 'ride' && sightHere(); $('pull').hidden = !h; if (h) put('pullName', h.name);
   if (st.time - (st.navT || -9) > .2) { st.navT = st.time; const g = guide(); $('nav').hidden = !g; if (g) { $('arrow').style.transform = g.turn ? `rotate(${g.turn.dir * 90}deg)` : ''; put('navFar', g.turn ? g.turn.dir === 2 ? 'Turn around' : (g.turn.dir < 0 ? 'Left in ' : 'Right in ') + far(g.turn.d) : 'Straight on'); put('navRoad', g.turn ? g.turn.name : city.title(e)); put('navTo', `${st.route.place.name}, ${far(g.left)}, ${g.mins} min`); } }
-  if (st.time - (st.miniT || -9) > .1) { st.miniT = st.time; if (opt.mini) { map.mini($('mini'), me(), opt.north); compass(); } } if (st.time - (st.saveT || 0) > 5) { st.saveT = st.time; const q = here(); store.set('at', [Math.round(P.x), Math.round(P.z), +P.dx.toFixed(2), +P.dz.toFixed(2)]); void q; }
+  if (st.time - (st.miniT || -9) > .2) { st.miniT = st.time; if (opt.mini) { map.mini($('mini'), me(), opt.north); compass(); } } if (st.time - (st.saveT || 0) > 5) { st.saveT = st.time; const q = here(); store.set('at', [Math.round(P.x), Math.round(P.z), +P.dx.toFixed(2), +P.dz.toFixed(2)]); void q; }
 }
 function compass() { // the small map turns with the rider, so the needle keeps pointing north
   const a = 180 - me().head * 180 / Math.PI, k = Math.round(a / 45); $('needle').setAttribute('transform', `rotate(${opt.north ? 0 : (-a).toFixed(1)})`); put('facing', ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(k % 8 + 8) % 8]);
@@ -317,15 +321,15 @@ function freePhoto() { if (st.mode !== 'ride') return; const m = sightHere(); if
 function action() { if (st.mode === 'ride') { const m = sightHere(); if (m) pull(m); } else if (st.mode === 'photo') shoot(); }
 function soundLabel() { $('soundBtn').textContent = sound.on ? 'Sound on' : 'Sound off'; $('soundBtn').setAttribute('aria-pressed', sound.on); }
 function toggleSound() { sound.set(!sound.on); store.set('sound', sound.on); soundLabel(); }
-let last = 0, slow = 0, frames = 0, drawn = 0;
+let still = 0, last = 0, slow = 0, frames = 0, drawn = 0;
 function step(dt) {
   st.time += dt; if (!calm) shared.t.value = st.time; if (!st.paused) { if (st.mode === 'ride' || st.mode === 'stopping' || st.mode === 'turn') { if (st.mode !== 'turn') grow(); ride(dt); } if (st.mode !== 'menu') { moveTraffic(dt); if (opt.clock) st.day += st.dayWay * dt / 900; if (st.day > 1) { st.day = 1; st.dayWay = -1; } if (st.day < 0) { st.day = 0; st.dayWay = 1; } } } placeBike(dt); camera(dt);
   if ($('hop').hidden) world.update(P.x + P.dx * 90, P.z + P.dz * 90, st.ms || (low ? 3 : 5)); const n = light(st.day); sun.target.position.set(P.x + P.dx * 28, P.y, P.z + P.dz * 28); sun.position.copy(sun.target.position).addScaledVector(SUN, 220); sun.target.updateMatrixWorld();
   head.position.set(P.x + P.dx * .7, P.y + 1.1, P.z + P.dz * .7); if (st.mode === 'turn') Object.assign(Pc, { x: P.x + P.dx * 14, y: P.y, z: P.z + P.dz * 14 }); else path.pos(st.s + 14, st.off, Pc); head.target.position.set(Pc.x, Pc.y, Pc.z); head.target.updateMatrixWorld(); let m = SIGHTS[0], bd = 1e12; for (const q of SIGHTS) if (q.build) { const d = (q.x - P.x) ** 2 + (q.z - P.z) ** 2; if (d < bd) { bd = d; m = q; } } warm.position.set(m.x + Math.sin(m.ry) * 7, m.y + 6, m.z + Math.cos(m.ry) * 7);
   sound.drive(st.paused ? 0 : st.v, st.gas || 0, n); if (st.mode !== 'menu') hud();
 }
-function loop(t) { // draws only as often as it is worth: the full rate while riding, half on the menu and in photos, hardly at all when paused
-  requestAnimationFrame(loop); const fps = st.paused ? 2 : st.mode === 'menu' || st.mode === 'photo' ? Math.min(30, opt.fps) : opt.fps, raw = (t - last) / 1000; if (raw * 1000 < 1000 / fps - 3 && !(dirty && raw > .012)) return; if (raw <= 0) return; last = t; if (st.paused && !$('bigmap').hidden) return; const calmNow = st.paused || raw > .5; if (dirty) dirty--; step(Math.min(raw, .05)); picture.draw(); drawn++;
+function loop(t) { // draws only as often as it is worth: the full rate while riding, less on the menu, in photos and at a standstill, hardly at all when paused
+  requestAnimationFrame(loop); still = st.mode === 'ride' && st.v < .1 && !st.gas ? still || t : 0; const fps = st.paused ? 2 : st.mode === 'menu' || st.mode === 'photo' || still && t - still > 2000 ? 20 : opt.rate, raw = (t - last) / 1000; if (raw * 1000 < 1000 / fps - 3 && !(dirty && raw > .012)) return; if (raw <= 0) return; last = t; if (st.paused && !$('bigmap').hidden) return; const calmNow = st.paused || raw > .5; if (dirty) dirty--; step(Math.min(raw, .05)); picture.draw(); drawn++;
   if (!calmNow && ++frames > 90) { slow += raw > (fps < 60 ? .05 : .03) ? 1 : -.5; slow = Math.max(0, slow); if (slow > 60 && opt.quality === 'auto') { slow = 0; frames = 0; if (share > .75 && picture.on) { share *= .8; size(); } else if (picture.on) picture.off(); else if (share > .55) { share *= .8; size(); } else if (world.radius > 260) world.radius = 260; } } // keep it smooth on slower devices
 }
 async function boot(saved) {

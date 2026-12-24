@@ -5,8 +5,8 @@ export class Sound {
     if (this.ctx) { this.ctx.resume?.(); return; }
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     const c = this.ctx = new A(); this.master = c.createGain(); this.master.gain.value = this.level(); const comp = c.createDynamicsCompressor(); this.master.connect(comp).connect(c.destination);
-    const len = c.sampleRate * 2.6, ir = c.createBuffer(2, len, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.8; }
-    this.verb = c.createConvolver(); this.verb.buffer = ir; const vg = c.createGain(); vg.gain.value = .38; this.verb.connect(vg).connect(this.master);
+    // the room around the music: four soft echoes that feed back into themselves, far less work than a recorded room
+    this.verb = c.createGain(); this.verb.gain.value = .3; for (const [t, side] of [[.0797, -.7], [.1091, .7], [.1373, -.35], [.1733, .35]]) { const d = c.createDelay(.3), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner?.(); d.delayTime.value = t; f.type = 'lowpass'; f.frequency.value = 2600; g.gain.value = .72; this.verb.connect(d); d.connect(f).connect(g).connect(d); if (p) { p.pan.value = side; f.connect(p).connect(this.master); } else f.connect(this.master); }
     this.music = c.createGain(); this.music.gain.value = .55 * this.vol.music; this.fx = c.createGain(); this.fx.gain.value = this.vol.fx; this.fx.connect(this.master); this.music.connect(this.master); this.music.connect(this.verb);
     // engine
     this.eg = c.createGain(); this.eg.gain.value = 0; const lp = this.lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; this.o1 = c.createOscillator(); this.o1.type = 'sawtooth'; this.o2 = c.createOscillator(); this.o2.type = 'triangle'; this.o1.connect(lp); this.o2.connect(lp); lp.connect(this.eg).connect(this.fx); this.o1.start(); this.o2.start();

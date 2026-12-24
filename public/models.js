@@ -14,13 +14,14 @@ const unit = {
   cone4: new THREE.CylinderGeometry(0, 1, 1, 4, 1, false, Math.PI / 4).toNonIndexed(),
   ball: new THREE.IcosahedronGeometry(1, 1),
   rock: new THREE.IcosahedronGeometry(1, 0),
-  cylF: new THREE.CylinderGeometry(1, 1, 1, 24).toNonIndexed(), barF: new THREE.CylinderGeometry(1, 1, 1, 12).toNonIndexed(), ballF: new THREE.IcosahedronGeometry(1, 4),
+  cylF: new THREE.CylinderGeometry(1, 1, 1, 16).toNonIndexed(), barF: new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(), ballF: new THREE.IcosahedronGeometry(1, 2),
 };
 const rounded = new Map();
 function soft(w, h, d) { // a box with rounded edges, which catch the light like real panels
-  const k = w + ',' + h + ',' + d; if (rounded.has(k)) return rounded.get(k); const r = Math.min(.045, Math.min(w, h, d) * .35), g = new THREE.BoxGeometry(1, 1, 1, 5, 5, 5).toNonIndexed(), P = g.attributes.position, N = g.attributes.normal, v = new THREE.Vector3(), s = Math.sign;
-  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); const a = s(v.x), b = s(v.y), c = s(v.z); v.set(v.x - a * .1, v.y - b * .1, v.z - c * .1).normalize(); P.setXYZ(i, a * (w / 2 - r) + v.x * r, b * (h / 2 - r) + v.y * r, c * (d / 2 - r) + v.z * r); N.setXYZ(i, v.x, v.y, v.z); } rounded.set(k, g); return g;
+  const k = w + ',' + h + ',' + d; if (rounded.has(k)) return rounded.get(k); const r = Math.min(.045, Math.min(w, h, d) * .35), g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3).toNonIndexed(), P = g.attributes.position, N = g.attributes.normal, v = new THREE.Vector3(), s = Math.sign;
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); const a = s(v.x), b = s(v.y), c = s(v.z); v.set(v.x - a / 6, v.y - b / 6, v.z - c / 6).normalize(); P.setXYZ(i, a * (w / 2 - r) + v.x * r, b * (h / 2 - r) + v.y * r, c * (d / 2 - r) + v.z * r); N.setXYZ(i, v.x, v.y, v.z); } rounded.set(k, g); return g;
 }
+const sharp = new Map(), sharpBox = (w, h, d) => { const k = w + ',' + h + ',' + d; if (!sharp.has(k)) sharp.set(k, new THREE.BoxGeometry(w, h, d).toNonIndexed()); return sharp.get(k); };
 // How shiny each vehicle material is: [roughness, metal]. Anything not listed uses the part's own finish.
 const GLASS = '#10171b', RUBBER = '#1c1d20', CHROME = '#c9ced4', BLACK = '#17181b', FIN = { [GLASS]: [.05, 0], [RUBBER]: [.92, 0], [CHROME]: [.22, .9], [BLACK]: [.6, 0], '#8d939c': [.3, .8] }, PAINT = [.24, 0], CLOTH = [.88, 0];
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), N3 = new THREE.Matrix3();
@@ -28,6 +29,7 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler()
 export class Build {
   constructor(fine) { this.fine = fine; this.fin = PAINT; this.p = []; this.n = []; this.c = []; this.u = []; this.base = new THREE.Matrix4(); }
   at(x, y, z, ry = 0) { this.base.makeRotationY(ry).setPosition(x, y, z); return this; }
+  soft(w, h, d) { return this.fine ? soft(w, h, d) : sharpBox(w, h, d); }
   add(geo, col, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
     M.compose(V.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), S.set(sx, sy, sz)).premultiply(this.base);
     N3.getNormalMatrix(M);
@@ -245,9 +247,10 @@ export const landmark = {
 // ---- Vehicles. +z is forward. ----
 const tyre = new Map();
 function roller(b, x, y, z, r, w, out = Math.sign(x) || 1) { // tyre, rim and spokes
-  const k = r + ',' + w; if (!tyre.has(k)) tyre.set(k, new THREE.LatheGeometry([[.58, -.42], [.62, -.5], [.9, -.5], [.98, -.36], [1, -.2], [1, .2], [.98, .36], [.9, .5], [.62, .5], [.58, .42]].map(([a, c]) => new THREE.Vector2(a * r, c * w)), 32).toNonIndexed());
+  if (!b.fine) { b.add(unit.cyl, RUBBER, x, y, z, r, w, r, 0, 0, Math.PI / 2); b.add(unit.cyl, '#6d7278', x + out * w * .1, y, z, r * .58, w, r * .58, 0, 0, Math.PI / 2); return; } // from far away
+  const k = r + ',' + w; if (!tyre.has(k)) tyre.set(k, new THREE.LatheGeometry([[.58, -.42], [.62, -.5], [.9, -.5], [.98, -.36], [1, -.2], [1, .2], [.98, .36], [.9, .5], [.62, .5], [.58, .42]].map(([a, c]) => new THREE.Vector2(a * r, c * w)), 24).toNonIndexed());
   b.add(tyre.get(k), RUBBER, x, y, z, 1, 1, 1, 0, 0, Math.PI / 2); b.add(unit.cylF, BLACK, x, y, z, r * .6, w * .5, r * .6, 0, 0, Math.PI / 2); b.add(unit.cylF, CHROME, x + out * w * .3, y, z, r * .16, w * .3, r * .16, 0, 0, Math.PI / 2);
-  for (let i = 0; i < 5; i++) { const a = i * 1.2566; b.add(soft(w * .2, r * .56, r * .17), CHROME, x + out * w * .33, y + Math.cos(a) * r * .32, z + Math.sin(a) * r * .32, 1, 1, 1, a); } b.add(new THREE.TorusGeometry(r * .59, r * .035, 6, 32).toNonIndexed(), CHROME, x + out * w * .4, y, z, 1, 1, 1, 0, Math.PI / 2);
+  for (let i = 0; i < 5; i++) { const a = i * 1.2566; b.add(b.soft(w * .2, r * .56, r * .17), CHROME, x + out * w * .33, y + Math.cos(a) * r * .32, z + Math.sin(a) * r * .32, 1, 1, 1, a); } b.add(new THREE.TorusGeometry(r * .59, r * .035, 4, 24).toNonIndexed(), CHROME, x + out * w * .4, y, z, 1, 1, 1, 0, Math.PI / 2);
 }
 function wheels(b, xs, zs, r, w = .22) { for (const x of xs) for (const z of zs) roller(b, x, r, z, r, w); }
 // A body panel cut from its side view, [forward, up], with round openings over the wheels: [middle, up, radius].
@@ -255,7 +258,7 @@ function side(b, col, pts, w, arches = [], bev = .05, y0 = 0) {
   const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (const [z, y, r] of arches) { const h = y0 - y, d = Math.sqrt(r * r - h * h), a = Math.atan2(h, d); s.lineTo(z - d, y0); s.absarc(z, y, r, Math.PI - a, a, true); } for (const p of pts.slice(1)) s.lineTo(...p);
   const g = new THREE.ExtrudeGeometry(s, { depth: w - 2 * bev, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 3, curveSegments: 14 }); g.translate(0, 0, bev - w / 2); g.rotateY(-Math.PI / 2); b.add(g, col, 0, 0, 0);
 }
-const pane = (b, z0, y0, z1, y1, w, col = GLASS) => b.add(soft(w, Math.hypot(z1 - z0, y1 - y0), .03), col, 0, (y0 + y1) / 2, (z0 + z1) / 2, 1, 1, 1, Math.atan2(z1 - z0, y1 - y0)); // a flat sheet along a slope
+const pane = (b, z0, y0, z1, y1, w, col = GLASS) => b.add(b.soft(w, Math.hypot(z1 - z0, y1 - y0), .03), col, 0, (y0 + y1) / 2, (z0 + z1) / 2, 1, 1, 1, Math.atan2(z1 - z0, y1 - y0)); // a flat sheet along a slope
 export function songthaew(b) { // the red shared taxi: a pickup with a roofed bench seat behind
   const R = '#b3131a', D = '#8e0f15'; side(b, R, [[.36, .44], [2.34, .44], [2.4, .62], [2.38, .95], [2.26, 1.08], [1.74, 1.18], [1.14, 1.9], [.98, 1.96], [.46, 1.96], [.36, 1.88]], 1.7, [[1.55, .36, .47]], .06, .44);
   pane(b, 1.75, 1.2, 1.17, 1.9, 1.46); side(b, GLASS, [[.52, 1.24], [1.5, 1.24], [1.06, 1.8], [.52, 1.82]], 1.725, [], .012, 1.24); pane(b, .33, 1.3, .33, 1.8, 1.3);

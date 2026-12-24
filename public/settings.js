@@ -15,7 +15,7 @@ const PAGES = {
     seg('clock', 'Time of day', 'Let the day pass while you ride, or keep it as it is', [[1, 'Moves on'], [0, 'Stays']], 1)] },
   picture: { name: 'Picture', rows: [
     seg('quality', 'Picture quality', 'Auto keeps the computer cool. High is sharper but makes it work much harder.', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'auto'),
-    seg('fps', 'Smoothness', 'Pictures a second. 30 keeps the computer coolest and saves battery.', [[30, '30'], [60, '60']], 60),
+    seg('rate', 'Smoothness', 'Pictures a second. 30 keeps the computer cool. 60 is smoother but about twice the work.', [[30, '30'], [60, '60']], 30),
     seg('cam', 'Camera', 'How far behind the bike it follows', [[.78, 'Close'], [1, 'Normal'], [1.4, 'Far']], 1)] },
   sound: { name: 'Sound', rows: [slider('all', 'All sound', '', 100), slider('music', 'Music', '', 100), slider('fx', 'Bike, wind and crickets', '', 100)] },
   screen: { name: 'Screen', rows: [
