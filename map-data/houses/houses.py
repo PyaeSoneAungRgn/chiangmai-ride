@@ -15,6 +15,7 @@ for e in range(E):
     W[e] = 2.75 if f[e] & 4 else [4.5, 4, 4, 3.5, 2.75, 2.5, 2, 1.6][cl] if top else [3.25, 2.75, 2.1, 1.6][cl - 4] if cl > 3 else ([5.25, 4.5, 3.75, 3] if f[e] & 1 else [7, 6.5, 6, 4.5])[cl]
 if os.path.exists('/root/game/houses/p.bin'):  # the streets as the game draws them, with their rounded bends (saved by a small page script)
     N = np.fromfile('/root/game/houses/n.bin', np.int32); P = np.fromfile('/root/game/houses/p.bin', np.float32).reshape(-1, 2).astype(float); at = np.r_[0, np.cumsum(N)]; lines = [P[at[e]:at[e + 1]] for e in range(E)]
+for e, v in R.get('wide', []): W[e] = v / 20  # streets with a width of their own
 Ls = np.array([shapely.LineString(p) for p in lines]); on = np.flatnonzero((f & 16) == 0); tree = shapely.STRtree(Ls[on]); need = W + np.where(c < 4, 1.5, .6); Ls = Ls[on]; need = need[on]; cls = c[on]
 def rects(x, z, w, d, an):
     cc, ss = np.cos(an), np.sin(an); return shapely.polygons(np.stack([np.stack([x + cc * w / 2 * i - ss * d / 2 * j, z + ss * w / 2 * i + cc * d / 2 * j], 1) for i, j in ((1, 1), (1, -1), (-1, -1), (-1, 1), (1, 1))], 1))

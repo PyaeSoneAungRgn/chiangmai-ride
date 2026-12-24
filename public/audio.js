@@ -65,6 +65,9 @@ export class Sound {
   cheer(k) { // a handful of people at the roadside
     for (let i = 0; i < 6; i++) this.hiss(.045 * k, .9 + Math.random() * .7, 1000 + Math.random() * 900, 800, 'bandpass', Math.random() * .3); for (const [f, w] of [[330, 0], [415, .09], [262, .2], [494, .31], [370, .46]]) this.glide('sawtooth', [f, f * 1.45, f * 1.2], .55 + Math.random() * .25, .02 * k, 1500, w);
   }
+  echo(k) { // under a roof: 0 to 1
+    if (!this.ctx || !k && !this.under) return; if (!this.under) { this.under = this.ctx.createGain(); this.under.gain.value = 0; this.eg.connect(this.under); this.under.connect(this.verb); } this.under.gain.setTargetAtTime(k * 1.6, this.ctx.currentTime, .08);
+  }
   drive(v, gas, night) { // every picture: the engine at this speed, the wind and the crickets
     if (!this.ctx) return; const t = this.ctx.currentTime, to = (p, x, s) => p.setTargetAtTime(x, t, s), E = ENGINES[this.kind] || ENGINES.scooter, G = E.gears; let r = 0; if (G) { let i = this.gear || 0; while (v > G[i]) i++; while (i && v < G[i - 1] * .82) i--; this.gear = i; const low = i ? G[i - 1] * .45 : 0; r = Math.min(1.1, (v - low) / (Math.min(G[i], 38) - low)); }
     const [f, second, open, loud, beats, rattle] = E.at(v, gas, r); to(this.o1.frequency, f, .12); to(this.o2.frequency, f * second, .12); to(this.lp.frequency, open, .15); to(this.eg.gain, loud, .2); if (E.beat) { to(this.putt.frequency, beats, .15); to(this.kg.gain, rattle, .2); } to(this.wg.gain, Math.min(.07, v * v * .00013) * (E.wind || 1), .4); to(this.cg.gain, night * .006, 1);

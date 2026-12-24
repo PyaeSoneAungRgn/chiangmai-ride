@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const rnd = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const sm = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
 const T = new THREE.Matrix4(), QQ = new THREE.Quaternion(), EE = new THREE.Euler();
-export const shared = { walls: { value: null }, t: { value: 0 }, day: { value: 1 }, noise: { value: null }, wet: { value: 0 }, sky: { value: new THREE.Color() } };
+export const shared = { walls: { value: null }, t: { value: 0 }, day: { value: 1 }, noise: { value: null }, wet: { value: 0 }, sky: { value: new THREE.Color() }, high: { value: 700 } }; // high: how many dots the picture is high
 
 // One repeating picture holds four kinds of noise: r broad patches, g fine grain, b medium grain, a cracks.
 function noiseTexture() {
@@ -41,11 +41,14 @@ const MADE = `vec2 q=vec2(vK.x-kind*1000.-500.,vK.y),fw=fwidth(q);float px=max(f
     C*=.50;}
   else if(kind<10.5){float st=texture2D(tN,vec2(q.x*.05,q.y*.024)).b*texture2D(tN,vec2(q.x*.16,q.y*.05)).b;C*=grain*1.06;C=mix(C,C*vec3(.44,.43,.38),smoothstep(.22,.52,st)*.72);C*=.84+.30*texture2D(tN,q*.03+.3).r;C=mix(C,vec3(.36,.19,.11),.62*smoothstep(.62,.74,texture2D(tN,q*.037).r));}
   else if(kind<11.5){float w=fract(q.x/.56),a=px/.56,s=smoothstep(.25-a,.25+a,abs(w-.5));C=mix(mix(C,vec3(.86,.84,.78),s),mix(C,vec3(.86,.84,.78),.5),smoothstep(.2,.7,a))*(.84+.24*n1);}
-  else{vec3 V=normalize(vViewPosition),N=normalize(vNormal),R=reflect(-V,N);vec3 D=(vec4(R,0.)*viewMatrix).xyz;vec3 S=mix(vec3(.10,.09,.08),mix(vec3(.80,.82,.80),vec3(.36,.46,.60),smoothstep(.05,.8,D.y)),smoothstep(-.2,.25,D.y))*(.10+.90*uDay);C=mix(C,vec3(.13,.20,.15),.45*smoothstep(.48,.66,n1));shine=C*S*.55;
+  else if(kind<12.5){vec3 V=normalize(vViewPosition),N=normalize(vNormal),R=reflect(-V,N);vec3 D=(vec4(R,0.)*viewMatrix).xyz;vec3 S=mix(vec3(.10,.09,.08),mix(vec3(.80,.82,.80),vec3(.36,.46,.60),smoothstep(.05,.8,D.y)),smoothstep(-.2,.25,D.y))*(.10+.90*uDay);C=mix(C,vec3(.13,.20,.15),.45*smoothstep(.48,.66,n1));shine=C*S*.55;
     #if NUM_DIR_LIGHTS>0
     shine+=C*directionalLights[0].color*(.30*pow(max(dot(R,directionalLights[0].direction),0.),16.));
     #endif
     C*=.72;}
+  else if(kind<13.5){vec2 g=vec2(3.,1.62),b=q/g,c=fract(b),e=min(c,1.-c)*g;float far=smoothstep(.05,.25,px),v=h2(floor(b));C*=mix((.91+.14*v)*(.58+.42*smoothstep(.004,.02+px*.6,min(e.x,e.y))),.94,far);float st=texture2D(tN,vec2(q.x*.07,q.y*.018)).b*texture2D(tN,vec2(q.x*.19,q.y*.05)).b;C*=1.-.24*smoothstep(.28,.56,st);C*=(.86+.24*n1)*(.93+.14*n3);
+    float y=abs(q.y-2.9)/.44,d=y+abs(fract(q.x/1.1)-.5)*2.,w=px*3.;vec3 red=vec3(.44,.155,.085),gold=vec3(.80,.60,.30),B=mix(gold,red,smoothstep(.92-w,.92+w,d));B=mix(red,B,smoothstep(.46-w,.46+w,d));B=mix(B,gold,smoothstep(.84-w,.86,y));B=mix(B,mix(red,gold,.42),smoothstep(.12,.45,px));C=mix(C,B*(.80+.30*n1)*(.86+.24*n3),smoothstep(1.+w*.7,1.-w*.7,y));}
+  else{shine=C*(1.1-.35*uDay);C*=.3;}
   diffuseColor.rgb=C;`;
 const COLOUR = {
   ground: `float n1=(texture2D(tN,tq*.028).r+texture2D(tN,tq.yx*.011+.3).r)*.5,n2=texture2D(tN,tq*.12).b,n3=texture2D(tN,tq*.31).g;
@@ -180,13 +183,32 @@ export class Picture {
 export function begin() {
   shared.noise.value = noiseTexture(); const C = THREE.ShaderChunk, plain = 'vec3 CustomToneMapping( vec3 color ) { return color; }'; if (C.tonemapping_pars_fragment.includes(plain)) C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(plain, `vec3 CustomToneMapping(vec3 q){q*=1.13;float l=dot(q,vec3(.299,.587,.114));q=max(vec3(0.),mix(vec3(l),q,.95));q*=mix(vec3(.95,.99,1.06),vec3(1.05,1.01,.93),smoothstep(.05,.7,l));return ACESFilmicToneMapping(q);}`);
 }
+// Power lines: ribbons that always face the rider. One that would be thinner than a dot of the screen is drawn a dot wide and fainter instead, so that it never breaks up into dashes, and far away it fades out.
+// aW: the direction of the wire there, and its radius, negative for one side of the ribbon.
+export function wires() {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uDay: shared.day, uHigh: shared.high },
+    vertexShader: `attribute vec4 aW;uniform float uHigh;varying vec3 vS;
+#include <fog_pars_vertex>
+void main(){vec4 mvPosition=modelViewMatrix*vec4(position,1.);vec3 N=cross(mat3(modelViewMatrix)*aW.xyz,mvPosition.xyz);float z=max(.3,-mvPosition.z),px=2.*z/(projectionMatrix[1][1]*uHigh),r=max(abs(aW.w)/px,.5);
+vS=vec3((r+.5)*sign(aW.w),r,abs(aW.w)/(px*r)*(1.-smoothstep(150.,270.,z)));mvPosition.xyz+=N/max(length(N),1e-4)*vS.x*px;gl_Position=projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`,
+    fragmentShader: `uniform float uDay;varying vec3 vS;
+#include <common>
+#include <fog_pars_fragment>
+void main(){gl_FragColor=vec4(vec3(.036,.033,.030)*(.08+.92*uDay),vS.z*clamp(vS.y+.5-abs(vS.x),0.,1.));
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+#include <fog_fragment>
+}` });
+}
 // Streets: every line on the road is worked out from how far across and along it a point is, so it stays sharp and stops at junctions.
 // aR: metres right of the middle, metres along, half width, kind of road; aF: metres to the next junction, motorcycle lane width.
 export function street(bump) {
   const m = new THREE.MeshLambertMaterial({}); m.customProgramCacheKey = () => 'street' + (bump ? 1 : 0);
   m.onBeforeCompile = s => {
-    uses(s); s.uniforms.uWet = shared.wet; s.uniforms.uSkyC = shared.sky; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR;attribute vec2 aF;varying vec4 vR;varying vec2 vF;varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vR=aR;vF=aF;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vR;varying vec2 vF;varying vec3 vW;uniform sampler2D tN;uniform float uWet;uniform vec3 uSkyC;
+    uses(s); s.uniforms.uWet = shared.wet; s.uniforms.uSkyC = shared.sky; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR;attribute vec3 aF;varying vec4 vR;varying vec3 vF;varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vR=aR;vF=aF;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vR;varying vec3 vF;varying vec3 vW;uniform sampler2D tN;uniform float uWet;uniform vec3 uSkyC;
       float ln(float d,float w,float f){return 1.-smoothstep(w,w+f,abs(d));}`).replace('#include <color_fragment>', `#include <color_fragment>
       vec2 tq=vW.xz;float hgt=0.;float n1=texture2D(tN,tq*.055).r,n2=texture2D(tN,tq*.33).b,n3=texture2D(tN,tq*.47).g,ck=texture2D(tN,tq*.031).a;float o=vR.x,a=vR.y,h=vR.z,k=floor(vR.w+.5),f=max(.012,fwidth(o)),go=smoothstep(1.5,3.,vF.x),mo=vF.y;
       vec3 as=vec3(.150,.147,.142)*(.50+.62*n3+.32*n2);as*=.70+.55*n1;as*=1.-.22*smoothstep(.56,.60,texture2D(tN,tq*.013+.4).r);
@@ -197,12 +219,12 @@ export function street(bump) {
       float w=0.,y=0.;float dash=step(fract(a/9.),.42);
       if(k==1.||k==2.||k==3.)w=ln(abs(o)-h+.32,.055,f);
       if(k==1.){w=max(w,ln(abs(o)-h+mo,.06,f));y=ln(o,.065,f)*dash;}
-      if(k==2.){w=max(w,ln(o+h-mo,.06,f));w=max(w,ln(o-mo*.5,.06,f)*dash);}
+      if(k==2.){w=max(w,ln(o+h-mo,.06,f));if(h>3.4)w=max(w,ln(o-mo*.5,.06,f)*dash);}
       if(k==3.)y=max(ln(o-.13,.05,f),ln(o+.13,.05,f));
       if(k==4.)w=ln(o,.05,f)*dash;
       float worn=(.62+.28*n1+.32*n3)*(1.-.3*ck),t=clamp(f*3.,0.,1.);w*=mix(1.,.55,t);y*=mix(1.,.6,t);
-      as*=1.-.42*uWet;as=mix(as,vec3(.80,.77,.68)*worn,w*go*(.84+.14*n2));as=mix(as,vec3(.86,.47,.035)*worn,y*go*(.86+.12*n2));
-      diffuseColor.rgb=as;hgt=(n3*.012-ck*.012)*(1.-.7*uWet);`).replace('#include <opaque_fragment>', `if(uWet>0.){float fr=pow(1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.),4.),pool=smoothstep(.44,.68,texture2D(tN,vW.xz*.041+.2).r*.75+texture2D(tN,vW.xz*.23).r*.25);outgoingLight=mix(outgoingLight,uSkyC,uWet*clamp(fr*(.45+.45*pool)+pool*.10,0.,.8));} // rain on the road\n#include <opaque_fragment>`);
+      float wet=uWet*(1.-vF.z);as*=1.-.42*wet;as=mix(as,vec3(.80,.77,.68)*worn,w*go*(.84+.14*n2));as=mix(as,vec3(.86,.47,.035)*worn,y*go*(.86+.12*n2));
+      diffuseColor.rgb=as*(1.-.62*vF.z);hgt=(n3*.012-ck*.012)*(1.-.7*uWet);`).replace('#include <opaque_fragment>', `if(uWet>0.){float fr=pow(1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.),4.),pool=smoothstep(.44,.68,texture2D(tN,vW.xz*.041+.2).r*.75+texture2D(tN,vW.xz*.23).r*.25);outgoingLight=mix(outgoingLight,uSkyC,wet*clamp(fr*(.45+.45*pool)+pool*.10,0.,.8));} // rain on the road\n#include <opaque_fragment>`);
     if (bump) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {vec3 X=dFdx(-vViewPosition),Y=dFdy(-vViewPosition),r1=cross(Y,normal),r2=cross(normal,X);float dt=dot(X,r1);vec3 gr=sign(dt)*(dFdx(hgt)*r1+dFdy(hgt)*r2);normal=normalize(abs(dt)*normal-gr*smoothstep(60.,15.,-vViewPosition.z));}`);
   }; return m;

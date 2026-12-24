@@ -10,8 +10,8 @@ export const get = f => fetch('data/' + f).then(r => { if (!r.ok) throw new Erro
 export const CELL = 160, HILL = 352; // metres; above HILL the roads are mountain roads
 
 import { t, nm } from './lang.js';
-const ONE = 1, BRIDGE = 2, LINK = 4, RAISED = 16, SHUT = 32;
-export const F = { ONE, BRIDGE, LINK, RAISED, SHUT };
+const ONE = 1, BRIDGE = 2, LINK = 4, RAISED = 16, SHUT = 32, SUNK = 64;
+export const F = { ONE, BRIDGE, LINK, RAISED, SHUT, SUNK };
 const SPEED = [20, 17, 14.5, 12.5, 10.5, 8.5, 5.5, 5]; // metres a second, for choosing routes
 
 export class City {
@@ -27,7 +27,7 @@ export class City {
   async places() { if (this.P) return this.P; const p = await this.rest, [x, z, k] = await Promise.all([i16(p.x), i16(p.z), unpack(p.k)]); return this.P = { n: p.n, x, z, k, kinds: p.kinds }; }
   async roads(R) {
     const [nx, nz, nh, a, b, c, f, n, k, px, pz, ph] = await Promise.all([i32(R.nx), i32(R.nz), i16(R.nh), i32(R.a), i32(R.b), unpack(R.c), unpack(R.f), i16(R.n), i16(R.k), i16(R.px), i16(R.pz), i16(R.ph)]);
-    const E = this.E = a.length, N = this.N = nx.length; Object.assign(this, { a, b, c, f, n, names: R.names }); { const bare = s => s.replace(/^ถนน|\s/g, ''), en = new Map(), th = new Map(); for (const [p, q] of R.names) if (p && q) { const k = bare(q), was = en.get(k); if (!was || p.length < was.length) en.set(k, p); th.set(p, q); } for (const q of R.names) if (!q[0]) q[0] = en.get(bare(q[1])) || ''; else if (!q[1]) q[1] = th.get(q[0]) || ''; } // a street that is named in one language only on part of its way
+    const E = this.E = a.length, N = this.N = nx.length; Object.assign(this, { a, b, c, f, n, names: R.names, own: new Map((R.wide || []).map(([e, w]) => [e, w / 20])), low: new Map((R.low || []).map(([e, D, m, r, lids]) => [e, { D, m, r, lids }])) }); { const bare = s => s.replace(/^ถนน|\s/g, ''), en = new Map(), th = new Map(); for (const [p, q] of R.names) if (p && q) { const k = bare(q), was = en.get(k); if (!was || p.length < was.length) en.set(k, p); th.set(p, q); } for (const q of R.names) if (!q[0]) q[0] = en.get(bare(q[1])) || ''; else if (!q[1]) q[1] = th.get(q[0]) || ''; } // a street that is named in one language only on part of its way
     const at = this.at = new Uint32Array(E + 1); for (let e = 0; e < E; e++) at[e + 1] = at[e] + k[e] + 2;
     const X = this.X = new Float32Array(at[E]), Z = this.Z = new Float32Array(at[E]), Y = this.Y = new Float32Array(at[E]), len = this.len = new Float32Array(E), top = this.top = new Uint8Array(E);
     this.nx = Float32Array.from(nx, v => v / 10); this.nz = Float32Array.from(nz, v => v / 10); this.nh = Float32Array.from(nh, v => v / 10);
@@ -37,11 +37,14 @@ export class City {
       for (let i = at[e]; i <= o; i++) { H += Y[i]; if (i > at[e]) L += Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1]); } len[e] = Math.max(L, .5); top[e] = H / (o - at[e] + 1) > HILL ? 1 : 0;
     }
     const deg = this.deg = new Uint8Array(N); for (let e = 0; e < E; e++) { deg[a[e]]++; deg[b[e]]++; } const s = this.adjAt = new Uint32Array(N + 1); for (let i = 0; i < N; i++) s[i + 1] = s[i] + deg[i]; const w = s.slice(), adj = this.adj = new Uint32Array(s[N]); for (let e = 0; e < E; e++) { adj[w[a[e]]++] = e; adj[w[b[e]]++] = e; }
-    this.cells = new Map(); for (let e = 0; e < E; e++) { let last; for (let i = at[e]; i < at[e + 1] - 1; i++) { const d = Math.hypot(X[i + 1] - X[i], Z[i + 1] - Z[i]), m = Math.max(1, Math.ceil(d / 40)); for (let j = 0; j <= m; j++) { const q = key((X[i] + (X[i + 1] - X[i]) * j / m) / CELL, (Z[i] + (Z[i + 1] - Z[i]) * j / m) / CELL); if (q === last) continue; last = q; let l = this.cells.get(q); if (!l) this.cells.set(q, l = []); if (l.at(-1) !== e) l.push(e); } } }
+    this.cells = new Map(); for (let e = 0; e < E; e++) { // the squares every road runs through, and those it comes within 2 m of: its smooth line may just reach into them
+      let last; const put = (x, z) => { const q = key(x / CELL, z / CELL); if (q === last) return; last = q; let l = this.cells.get(q); if (!l) this.cells.set(q, l = []); if (l.at(-1) !== e) l.push(e); }, rim = v => { const r = v / CELL - Math.floor(v / CELL); return r < .0125 ? -2 : r > .9875 ? 2 : 0; };
+      for (let i = at[e]; i < at[e + 1] - 1; i++) { const dx = X[i + 1] - X[i], dz = Z[i + 1] - Z[i], same = Math.floor(X[i] / CELL) === Math.floor(X[i + 1] / CELL) && Math.floor(Z[i] / CELL) === Math.floor(Z[i + 1] / CELL), m = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (same ? 30 : 5))); for (let j = 0; j <= m; j++) { const x = X[i] + dx * j / m, z = Z[i] + dz * j / m, a = rim(x), b = rim(z); put(x, z); if (a) put(x + a, z); if (b) put(x, z + b); if (a && b) put(x + a, z + b); } }
+    }
     this.pairs = new Map();
   }
-  half(e) { // half the paved width, by the kind of road
-    const c = this.c[e], f = this.f[e]; if (f & LINK) return 2.75; if (this.top[e]) return [4.5, 4, 4, 3.5, 2.75, 2.5, 2, 1.6][c]; if (c > 3) return [3.25, 2.75, 2.1, 1.6][c - 4]; return (f & ONE ? [5.25, 4.5, 3.75, 3] : [7, 6.5, 6, 4.5])[c];
+  half(e) { // half the paved width, by the kind of road. A few beside flyovers and underpasses have their own
+    const c = this.c[e], f = this.f[e], w = this.own.get(e); if (w) return w; if (f & LINK) return 2.75; if (this.top[e]) return [4.5, 4, 4, 3.5, 2.75, 2.5, 2, 1.6][c]; if (c > 3) return [3.25, 2.75, 2.1, 1.6][c - 4]; return (f & ONE ? [5.25, 4.5, 3.75, 3] : [7, 6.5, 6, 4.5])[c];
   }
   // how the road is painted: 0 plain lane, 1 city road with motorcycle lanes both sides, 2 one-way with one, 3 mountain road, 4 small road with a centre line, 5 dirt
   style(e) { const c = this.c[e], f = this.f[e]; return c === 7 ? 5 : f & LINK || c > 4 ? 0 : this.top[e] ? (c > 3 || f & ONE ? 0 : 3) : c === 4 ? 4 : f & ONE ? 2 : 1; }
@@ -61,7 +64,7 @@ export class City {
   }
   // a road as a smooth line; most: longest step in metres
   line(e, most, tight = .06) {
-    const { X, Y, Z } = this, s = this.at[e], n = this.at[e + 1] - s, P = [], m = new Float32Array(n * 2), g = (i) => [X[s + i], Z[s + i]]; const D = []; for (let i = 0; i < n - 1; i++) D.push(Math.max(.05, Math.hypot(X[s + i + 1] - X[s + i], Z[s + i + 1] - Z[s + i])));
+    const { X, Y, Z } = this, f0 = this.f[e], s = this.at[e], n = this.at[e + 1] - s, P = [], m = new Float32Array(n * 2), g = (i) => [X[s + i], Z[s + i]]; const D = []; for (let i = 0; i < n - 1; i++) D.push(Math.max(.05, Math.hypot(X[s + i + 1] - X[s + i], Z[s + i + 1] - Z[s + i])));
     const dir = i => [(X[s + i + 1] - X[s + i]) / D[i], (Z[s + i + 1] - Z[s + i]) / D[i]], end = (v, first) => { const o = this.pair(v).get(e), u = dir(first ? 0 : n - 2); if (o === undefined) return u; const l = this.leave(o, v), sg = first ? -1 : 1, x = u[0] + l[0] * sg, z = u[1] + l[1] * sg, q = Math.hypot(x, z) || 1; return [x / q, z / q]; };
     const M = [end(this.a[e], true)]; for (let i = 1; i < n - 1; i++) { const p = dir(i - 1), q = dir(i), most = Math.max(12, 14.4 / Math.max(.001, Math.hypot(q[0] - p[0], q[1] - p[1]))), a = Math.min(most, D[i - 1]), b = Math.min(most, D[i]); M.push([(p[0] * b + q[0] * a) / (a + b), (p[1] * b + q[1] * a) / (a + b)]); } M.push(end(this.b[e], false));
     for (let i = 0; i < n - 1; i++) { // each straight part is one curve, or up to three: beside a sharp bend only the last few metres are rounded, so the street never swings away from where it really is
@@ -70,7 +73,17 @@ export class City {
         const l = w - f, bend = Math.acos(clamp(F[0] * u[0] + F[1] * u[1], -1, 1)) + Math.acos(clamp(G[0] * u[0] + G[1] * u[1], -1, 1)), k = Math.max(1, Math.ceil(l / most), Math.min(Math.ceil(l / 2), Math.ceil(bend / tight))), px = x0 + u[0] * f, pz = z0 + u[1] * f;
         for (let j = i || f ? 1 : 0; j <= k; j++) { const t = j / k, t2 = t * t, t3 = t2 * t, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2; P.push([px + (h2 * u[0] + h1 * F[0] + h3 * G[0]) * l, mix(Y[s + i], Y[s + i + 1], (f + l * t) / d), pz + (h2 * u[1] + h1 * F[1] + h3 * G[1]) * l]); }
       }
-    } return P;
+    } return f0 & SUNK ? this.dig(e, P) : P;
+  }
+  // ---- roads that dip under a junction
+  dip(e, s) { // how far below the street such a road is, s metres along it. lids: from, to, from, to ... where other streets run on top
+    const q = this.low.get(e); if (!q) return 0; const { D, m, r, lids: l } = q, R = D / m + r; let u = 1e9; for (let i = 0; i < l.length; i += 2) u = Math.min(u, Math.max(0, l[i] - s, s - l[i + 1]));
+    return u <= 0 ? D : u < r ? D - m * u * u / (2 * r) : u < R - r ? D - m * (u - r / 2) : u < R ? m * (R - u) ** 2 / (2 * r) : 0; // level under the streets, then up at slope m, rounded over r metres at both ends of the slope
+  }
+  dig(e, P) { // lowers its line, with a point wherever a lid begins or ends. Each point also gets how deep it is [4], and whether the piece before it has a lid [5]
+    const l = this.low.get(e).lids, A = [0]; for (let i = 1; i < P.length; i++) A.push(A[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2])); const k = this.len[e] / A.at(-1), O = [];
+    const put = (i, s) => { const p = P[i - 1], q = P[i], t = clamp((s / k - A[i - 1]) / (A[i] - A[i - 1]), 0, 1), d = this.dip(e, s), was = O.at(-1); let lid = 0; if (was) for (let j = 0; j < l.length; j += 2) { const m = (was[6] + s) / 2; if (m > l[j] && m < l[j + 1]) lid = 1; } O.push([mix(p[0], q[0], t), mix(p[1], q[1], t) - d, mix(p[2], q[2], t), 0, d, lid, s]); };
+    put(1, 0); for (let i = 1; i < P.length; i++) { const s0 = A[i - 1] * k, s1 = A[i] * k, C = l.filter(s => s > s0 + .05 && s < s1 - .05); for (const s of [...C, s1]) { const from = O.at(-1)[6], n = this.dip(e, from) || this.dip(e, s) ? Math.ceil((s - from) / 5) : 1; for (let j = 1; j <= n; j++) put(i, mix(from, s, j / n)); } } return O;
   }
   // ---- which road is here?
   nearRoad(x, z, max = 200, ok) {

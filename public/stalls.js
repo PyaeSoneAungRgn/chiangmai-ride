@@ -163,7 +163,7 @@ function* taken(world, ctx) {
 }
 // Fills the edges of the streets of one square. Runs while the square is built, in small steps, and always gives the same.
 export function* beside(world, ctx) {
-  const { cx, cz, g } = ctx, C = world.city, U = g.userData, out = U.things = [], folk = U.folk = [], E = (C.cells.get(key(cx, cz)) || []).filter(e => C.c[e] < 6 && !C.top[e] && !(C.f[e] & (F.RAISED | F.BRIDGE | F.LINK))), mine = p => Math.floor(p[0] / 160) === cx && Math.floor(p[2] / 160) === cz, X = ctx.x0 + 80, Z = ctx.z0 + 80; if (!E.length || ![[0, 0], [60, 60], [-60, 60], [60, -60], [-60, -60]].some(([a, c]) => C.cover(X + a, Z + c) === 3)) return;
+  const { cx, cz, g } = ctx, C = world.city, U = g.userData, out = U.things = [], folk = U.folk = [], E = (C.cells.get(key(cx, cz)) || []).filter(e => C.c[e] < 6 && !C.top[e] && !(C.f[e] & (F.RAISED | F.BRIDGE | F.LINK | F.SUNK))), mine = p => Math.floor(p[0] / 160) === cx && Math.floor(p[2] / 160) === cz, X = ctx.x0 + 80, Z = ctx.z0 + 80; if (!E.length || ![[0, 0], [60, 60], [-60, 60], [60, -60], [-60, -60]].some(([a, c]) => C.cover(X + a, Z + c) === 3)) return;
   const A = yield* taken(world, ctx), away = Math.hypot(X + 300, Z), heart = clamp(1.25 - away / 5200, .3, 1); let n = 0;
   for (const e of E) {
     const c = C.c[e], l = world.line(e), L = l.at(-1)[3], hw = C.half(e), paved = c < 4, th = C.both(e).th, fair = MARKETS.filter(m => m.on.test(th)); let s0 = 1e9, s1 = -1; for (const p of l) if (mine(p)) { s0 = Math.min(s0, p[3] - 14); s1 = Math.max(s1, p[3] + 14); } if (s1 < 0 || L < 22) continue;

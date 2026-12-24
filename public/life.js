@@ -21,7 +21,7 @@ export function dress(R, kind = 'local', { sun = 0, rain = 0 } = {}) { // somebo
 }
 // How many people are out, by the hour
 const HOURS = [[0, .1], [4.5, .06], [6, .5], [7.5, 1], [9, .8], [12, .72], [16, .95], [18.5, 1.15], [21, .8], [22.5, .4], [24, .1]], out = h => { let i = 1; while (HOURS[i][0] < h) i++; const [a, u] = HOURS[i - 1], [b, v] = HOURS[i]; return mix(u, v, (h - a) / (b - a || 1)); };
-const flat = f => !(f & (F.RAISED | F.BRIDGE | F.LINK));
+const flat = f => !(f & (F.RAISED | F.BRIDGE | F.LINK | F.SUNK));
 
 export class Life {
   constructor(o) { Object.assign(this, o); /* scene, city, world, low, shade, sound, calm */ this.crowd = new Crowd(o); this.people = []; this.dogs = []; this.most = this.low ? 15 : 34; this.time = 0; this.tries = 0; this.sun = this.rain = 0; }

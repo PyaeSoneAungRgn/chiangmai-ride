@@ -31,7 +31,7 @@ const GLASS = '#10171b', RUBBER = '#1c1d20', CHROME = '#c9ced4', BLACK = '#17181
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), N3 = new THREE.Matrix3();
 
 // What the faces of a building are made of (MADE in real.js draws them). b.of('brick') covers everything built from there on, until b.of(). While b.built is on, the colours below bring their own along.
-export const STUFF = { brick: 1, tiles: 2, sheets: 3, gold: 4, wood: 5, carved: 6, paving: 7, glass: 8, silver: 9, old: 10, cloth: 11, bronze: 12 };
+export const STUFF = { brick: 1, tiles: 2, sheets: 3, gold: 4, wood: 5, carved: 6, paving: 7, glass: 8, silver: 9, old: 10, cloth: 11, bronze: 12, panel: 13, lamp: 14 };
 const MADE = Object.fromEntries(Object.entries({ gold: [GOLD, DARKGOLD], brick: [BRICK, '#8f4430', '#b35d43', '#96452f', '#bd6b50', '#a4705a', '#8a5a47', '#b07d66'], tiles: [ROOF, ROOF2, '#a14f34', '#9a4a33', '#8c4130'], wood: [TEAK, '#9b6b43', '#a87750', '#94633c', '#7c4d2d'] }).flatMap(([k, L]) => L.map(c => [c, STUFF[k]])));
 
 export class Build {

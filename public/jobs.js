@@ -17,7 +17,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = k => { k = clamp(k,
 export const baht = n => '฿' + Math.round(n).toLocaleString('en-US');
 const PICK = '#f2a516', DROP = '#12875c', FADE = { hot: '#e4572e', cold: '#2f8fd0', fresh: '#3f9b46', thing: '#e0a020' }; // the colours of the two stops, and of the bar that shows how good the order still is
 const SELLS = new Set(['food', 'cafe', 'shop']), WAITS = new Set(['hotel', 'school', 'health', 'gov', 'temple', 'shop', 'mall', 'sight']), REACH = { quick: [380, 950], town: [1300, 3000], long: [4000, 8000] };
-const open = C => e => C.c[e] < 7 && !(C.f[e] & (F.SHUT | F.RAISED | F.BRIDGE | F.LINK)) && C.len[e] > 14;
+const open = C => e => C.c[e] < 7 && !(C.f[e] & (F.SHUT | F.RAISED | F.BRIDGE | F.LINK | F.SUNK)) && C.len[e] > 14;
 const SKIP = /massage|\bspa\b|นวด|สปา|tattoo|รอยสัก|clinic|คลินิก|dent|ทันต|cannabis|กัญชา|weed|\bbars?\b|\bpub\b|\bclub\b|karaoke|คาราโอเกะ|beer|wine|เหล้า|สุรา|เบียร์|\batm\b|\bbank\b|ธนาคาร|เรือนจำ|prison|นิติเวช|ฌาปน|สุสาน|cemetery|funeral|พวงหรีด|บำบัด|adult/i; // places that nobody orders from here
 
 export class Jobs {
@@ -49,7 +49,7 @@ export class Jobs {
   }
   special(me) { // between two places that everybody knows
     const by = id => this.sights.find(s => s.id === id), L = SPECIAL.filter(s => !this.last.includes(s.name)).map(s => [far(by(s.from), me), s]).sort((a, b) => a[0] - b[0]), close = L.filter(q => q[0] < 6000).sort(() => R() - .5); for (const [, s] of (close.length ? close : L).slice(0, 3)) {
-      const [a, b] = [s.from, s.to].map(id => { const m = by(id), C = this.city, n = C.nearRoad(m.x, m.z, 170 + (m.pad || 0), e => C.c[e] < 5 && !(C.f[e] & (F.SHUT | F.RAISED | F.BRIDGE | F.LINK)) && C.len[e] > 40) || C.nearRoad(m.x, m.z, 900, open(C)); return n && { ...this.on(n.e, clamp(n.along, 9, Math.max(9, C.len[n.e] - 9))), place: { name: m.name, th: m.th } }; }); if (!a || !b) continue; const km = this.trip(a, b) / 1000; if (!(km < 60)) continue; const hill = Math.max(this.city.dem(a.x, a.z), this.city.dem(b.x, b.z)) > HILL ? 1.3 : 1, [name, ...look] = s.who;
+      const [a, b] = [s.from, s.to].map(id => { const m = by(id), C = this.city, n = C.nearRoad(m.x, m.z, 170 + (m.pad || 0), e => C.c[e] < 5 && !(C.f[e] & (F.SHUT | F.RAISED | F.BRIDGE | F.LINK | F.SUNK)) && C.len[e] > 40) || C.nearRoad(m.x, m.z, 900, open(C)); return n && { ...this.on(n.e, clamp(n.along, 9, Math.max(9, C.len[n.e] - 9))), place: { name: m.name, th: m.th } }; }); if (!a || !b) continue; const km = this.trip(a, b) / 1000; if (!(km < 60)) continue; const hill = Math.max(this.city.dem(a.x, a.z), this.city.dem(b.x, b.z)) > HILL ? 1.3 : 1, [name, ...look] = s.who;
       return { kind: 'special', id: s.name, item: s, from: a, to: b, by: s.by, who: { name, th: name, look }, km, note: s.note, pay: five((30 + 10 * km) * hill * 1.25) };
     } return null;
   }
