@@ -21,7 +21,7 @@ const open = C => e => C.c[e] < 7 && !(C.f[e] & (F.SHUT | F.RAISED | F.BRIDGE | 
 const SKIP = /massage|\bspa\b|นวด|สปา|tattoo|รอยสัก|clinic|คลินิก|dent|ทันต|cannabis|กัญชา|weed|\bbars?\b|\bpub\b|\bclub\b|karaoke|คาราโอเกะ|beer|wine|เหล้า|สุรา|เบียร์|\batm\b|\bbank\b|ธนาคาร|เรือนจำ|prison|นิติเวช|ฌาปน|สุสาน|cemetery|funeral|พวงหรีด|บำบัด|adult/i; // places that nobody orders from here
 
 export class Jobs {
-  constructor(o) { // o: {city, scene, mat, locals, store, sound, world, calm, $, el, sights, st, opt, places: the map's list by squares, at(), way(stop) metres of road to there, go(stop, place) sets the directions, end() ends them, hold(s) stops the ride there, release(), path(), own(), bike(), walker(), toast, far, key(), open(), close(), touch, naughty()}
+  constructor(o) { // o: {city, scene, mat, locals, store, sound, world, calm, $, el, sights, st, opt, places: the map's list by squares, at(), way(stop) metres of road to there, go(stop, place) sets the directions, end() ends them, hold(s) stops the ride there, release(), path(), own(), bike(), walker(), toast, far, key(), open(), close(), touch, naughty(), racing()}
     Object.assign(this, o); this.purse = { baht: 0, jobs: 0, stars: 0, run: 0, best: 0, ...o.store.get('purse', {}) }; this.job = this.offer = this.paid = this.who = this.busy = null; this.offers = []; this.last = []; this.wait = 18; this.ignored = 0; this.time = 0; this.goods = new Map(); this.sure = 0; this.tag = '';
   }
   // ---- orders
@@ -81,7 +81,7 @@ export class Jobs {
   }
   idle(dt) { // nothing on board. Now and then the phone rings
     const s = this.st, on = s.mode === 'ride' || s.mode === 'foot'; if (this.paid) { if ((this.paid.t -= dt) < 0) { this.paid = null; this.show(); } return; } if (this.offer) { if (s.route || (this.offer.t -= dt) < 0) this.no(); return; }
-    if (!this.opt.orders || s.route || this.ignored > 1 || !on) return; this.wait -= dt; if (this.wait > 0) return; this.wait = 80 + R() * 40; const o = this.make(R() < .6 ? 'quick' : 'town'); if (!o || (o.gap = this.way(o.from)) > 2600) return; o.t = 15; this.offer = o; this.sound.order(); this.show();
+    if (!this.opt.orders || s.route || this.racing() || this.ignored > 1 || !on) return; this.wait -= dt; if (this.wait > 0) return; this.wait = 80 + R() * 40; const o = this.make(R() < .6 ? 'quick' : 'town'); if (!o || (o.gap = this.way(o.from)) > 2600) return; o.t = 15; this.offer = o; this.sound.order(); this.show();
   }
   no() { if (this.offer) this.ignored++; this.offer = this.paid = null; this.show(); }
   people(dt) { // whoever waits at the kerb is there from about a hundred metres away
@@ -133,7 +133,7 @@ export class Jobs {
     else if (p) { $('offerTag').textContent = say('Delivered!'); $('offerPay').textContent = baht(p.pay + p.tip); const w = $('offerWhat'); w.textContent = ''; w.append(this.stars(p.stars)); $('offerFrom').textContent = p.tip ? say('{0} and {1} tip', baht(p.pay), baht(p.tip)) : say('{0} and no tip this time', baht(p.pay)); $('offerTo').textContent = p.notes[0] || this.next(); } this.money();
   }
   stars(n) { const s = this.el('span', 'stars', '★★★★★'.slice(0, n)); if (n < 5) s.append(this.el('i', '', '★★★★★'.slice(n))); s.setAttribute('role', 'img'); s.setAttribute('aria-label', `${n} / 5`); return s; }
-  money() { const m = this.$('purse'); m.hidden = !this.purse.jobs && !this.job; m.textContent = baht(this.purse.baht); }
+  money() { const m = this.$('purse'); m.hidden = !this.purse.jobs && !this.purse.baht && !this.job; m.textContent = baht(this.purse.baht); }
   panel() { // everything about the jobs
     const $ = this.$, b = $('jobsBody'), el = this.el, p = this.purse, j = this.job; b.textContent = ''; const nums = el('dl'); nums.id = 'jobNums'; for (const [k, v] of [['Earned', baht(p.baht)], ['Deliveries', String(p.jobs)], ['Stars', p.jobs ? (p.stars / p.jobs).toFixed(1) : '–']]) { const d = el('div'); d.append(el('dt', '', say(k)), el('dd', '', v)); nums.append(d); } const n = rank(p.jobs), up = RANKS[n + 1], bar = el('div'), f = el('i'); bar.id = 'jobBar'; f.style.width = up ? (p.jobs - RANKS[n][0]) / (up[0] - RANKS[n][0]) * 100 + '%' : '100%'; bar.append(f); b.append(nums, el('p', 'rank', this.next()), bar);
     if (j) { const c = el('div', 'job now'), t = el('div'); t.append(el('b', '', say('{0} for {1}', say(j.item.name), nm(j.who))), el('span', '', say('From {0}', nm(j.from.place))), el('span', '', say('To {0}', nm(j.to.place)) + ', ' + this.far(j.km * 1000))); c.append(t, el('b', 'pay', baht(j.pay))); const a = el('button', 'main', say('Keep going')), q = el('button', 'quiet', say('Drop this job')); a.onclick = () => this.close(); q.onclick = () => { this.drop(true); this.fill(); this.panel(); }; b.append(el('h3', '', say('Your order now')), c, a, q); return; }
@@ -142,9 +142,10 @@ export class Jobs {
     const again = el('button', 'quiet', say('Other orders')); again.onclick = () => { this.fill(); this.panel(); b.querySelector('.job button')?.focus({ preventScroll: true }); }; b.append(again, el('small', '', say('Pick it up, follow the directions and hand it over. The fresher it arrives, the bigger the tip.') + (this.naughty() ? ' ' + say('Crashes shake it up.') : '')));
   }
   opened() { this.offer = this.paid = null; this.ignored = 0; this.show(); if (!this.job && !(this.offers.length > 2 && this.filled && far(this.filled, this.at()) < 400)) { this.filled = { ...this.at() }; this.fill(); } for (const o of this.offers) o.gap = undefined; this.panel(); }
+  earn(n) { this.purse.baht += n; this.store.set('purse', this.purse); this.money(); } // from somewhere else than a delivery
   press() { if (this.offer) this.take(this.offer); else this.open(); } // the key and the button
   leave() { if (this.sure) { this.drop(); return; } this.sure = 3; this.tag = say('Drop it?'); } // End, tapped twice
-  spoken() { this.show(); if (!this.$('jobs').hidden) this.panel(); }
+  spoken() { this.show(); }
 }
 const A = new THREE.Vector3(), D = new THREE.Vector3();
 const GOODS = { // what is handed over. Each stands on y = -.12 and is held at the origin

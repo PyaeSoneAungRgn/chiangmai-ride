@@ -2,18 +2,18 @@
 import * as THREE from 'three';
 import { Figure, HIP, SIT, STAND, DAZED, SPRAWL } from './figure.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k, ease = k => k * k * (3 - 2 * k), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), G = 11, HALF = Math.PI / 2;
-const COLORS = { spark: [[3, 1.7, .5], [2.4, 1.1, .3]], dust: [[.5, .42, .32], [.4, .35, .28]], water: [[.75, .85, .9], [.55, .7, .78]], leaf: [[.2, .32, .1], [.32, .4, .14]] };
+const COLORS = { spark: [[3, 1.7, .5], [2.4, 1.1, .3]], dust: [[.5, .42, .32], [.4, .35, .28]], water: [[.75, .85, .9], [.55, .7, .78]], leaf: [[.2, .32, .1], [.32, .4, .14]], paper: [[.8, .06, .05], [.95, .55, .05], [.05, .42, .22], [.9, .88, .82], [.08, .3, .7]] };
 
-export class Bits { // sparks, dust, drops and leaves: one small cloud of dots, drawn only while something flies
+export class Bits { // sparks, dust, drops, leaves and confetti: one small cloud of dots, drawn only while something flies
   constructor(scene, many) {
-    this.many = many; this.p = new Float32Array(many * 3); this.c = new Float32Array(many * 4); this.v = new Float32Array(many * 3); this.life = new Float32Array(many); this.full = new Float32Array(many); this.w = new Float32Array(many); this.next = 0; const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.c, 4));
+    this.many = many; this.p = new Float32Array(many * 3); this.c = new Float32Array(many * 4); this.v = new Float32Array(many * 3); this.life = new Float32Array(many); this.full = new Float32Array(many); this.w = new Float32Array(many); this.big = new Float32Array(many); this.next = 0; const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.c, 4));
     this.mesh = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { size: { value: 40 } }, vertexShader: 'attribute vec4 col;varying vec4 k;uniform float size;void main(){k=col;vec4 v=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(size*(.6+col.a*.5)/-v.z,1.,40.);gl_Position=projectionMatrix*v;}', fragmentShader: 'varying vec4 k;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.||k.a<=0.)discard;gl_FragColor=vec4(k.rgb,min(1.,k.a)*(1.-d*d));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
     this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 96; scene.add(this.mesh);
   }
   burst(kind, n, x, y, z, vx, vy, vz, wide, light = 1) {
-    for (let i = 0; i < n; i++) { const k = this.next = (this.next + 1) % this.many, o = k * 3, r = () => (Math.random() - .5) * 2 * wide, c = COLORS[kind][i % 2]; this.p.set([x + r() * .04, y + Math.random() * .2, z + r() * .04], o); this.v.set([vx + r(), vy + Math.random() * wide, vz + r()], o); const l = kind === 'spark' ? 1 : light; this.c.set([c[0] * l, c[1] * l, c[2] * l, 1], k * 4); this.life[k] = this.full[k] = (kind === 'spark' ? .3 : .6) + Math.random() * .5; this.w[k] = kind === 'dust' ? 1.5 : kind === 'leaf' ? 2.5 : 9; }
+    for (let i = 0; i < n; i++) { const k = this.next = (this.next + 1) % this.many, o = k * 3, r = () => (Math.random() - .5) * 2 * wide, C = COLORS[kind], c = C[i % C.length]; this.p.set([x + r() * .04, y + Math.random() * .2, z + r() * .04], o); this.v.set([vx + r(), vy + Math.random() * wide, vz + r()], o); const l = kind === 'spark' ? 1 : light; this.c.set([c[0] * l, c[1] * l, c[2] * l, 1], k * 4); this.life[k] = this.full[k] = (kind === 'spark' ? .3 : kind === 'paper' ? 1.6 : .6) + Math.random() * .5; this.w[k] = kind === 'dust' ? 1.5 : kind === 'leaf' || kind === 'paper' ? 2.5 : 9; this.big[k] = kind === 'paper' ? 2.4 : 1; }
   }
-  step(dt, high) { let any = false; for (let k = 0; k < this.many; k++) { if (this.life[k] <= 0) continue; this.life[k] -= dt; any = true; const o = k * 3; this.v[o + 1] -= this.w[k] * dt; for (let j = 0; j < 3; j++) this.p[o + j] += this.v[o + j] * dt; this.c[k * 4 + 3] = Math.max(0, this.life[k] / this.full[k]); } this.mesh.visible = any; if (any) { this.mesh.material.uniforms.size.value = high * .16; this.g.attributes.position.needsUpdate = this.g.attributes.col.needsUpdate = true; } }
+  step(dt, high) { let any = false; for (let k = 0; k < this.many; k++) { if (this.life[k] <= 0) continue; this.life[k] -= dt; any = true; const o = k * 3; this.v[o + 1] -= this.w[k] * dt; for (let j = 0; j < 3; j++) this.p[o + j] += this.v[o + j] * dt; this.c[k * 4 + 3] = Math.max(0, this.life[k] / this.full[k]) * this.big[k]; } this.mesh.visible = any; if (any) { this.mesh.material.uniforms.size.value = high * .16; this.g.attributes.position.needsUpdate = this.g.attributes.col.needsUpdate = true; } }
 }
 
 export function against(dx, dz, hx, hz, L, W, r) { // a circle of radius r at dx, dz from the middle of a box that points along hx, hz: which way it is pushed out, and how far
@@ -23,7 +23,7 @@ export function against(dx, dz, hx, hz, L, W, r) { // a circle of radius r at dx
 
 export class Crash {
   constructor(o) { // o: {scene, mat, calm, low, sound, ground(x, z, y) -> {y, wet}, touch(x, z, y, r) -> {nx, nz, pen, kind, vx, vz} or null, shade}
-    Object.assign(this, o); this.bits = new Bits(o.scene, o.low ? 60 : 110); this.on = false; this.fig = new Figure(o.mat); const root = this.root = this.fig.root; root.visible = false; o.scene.add(root);
+    Object.assign(this, o); this.bits = new Bits(o.scene, o.low ? 110 : 240); this.on = false; this.fig = new Figure(o.mat); const root = this.root = this.fig.root; root.visible = false; o.scene.add(root);
   }
   dress(look) { this.fig.dress(look); } // the same rider as on the scooter, with joints
   start(q) { // q: {bike, x, y, z, h, v, nx, nz, vn, kind, big, vx, vz}: where, how fast, and which way the thing pushes back

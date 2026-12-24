@@ -1,0 +1,1 @@
+export default async ({ run, shot }) => { await run(async () => { const R = __ride; R.timeAt(10); R.set.v.weather = 'clear'; R.weather.jump(); for (let i = 0; i < 200; i++) { R.step(.03); await new Promise(r => setTimeout(r, 6)); } R.frame(); }); await shot('home'); };

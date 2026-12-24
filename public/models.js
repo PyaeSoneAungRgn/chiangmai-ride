@@ -63,6 +63,11 @@ export class Build {
   quad(a, b, c, d, k, u) { // a b c d counter-clockwise seen from the front
     this.tri(a, b, c, k, u && u[0], u && u[1], u && u[2]); this.tri(a, c, d, k, u && u[0], u && u[2], u && u[3]);
   }
+  slab(col, x, y, z, w, h, d) { // the ground a famous place stands on, with the streets cut out of it. streets: [x, z, x, z, half the width] in the place's own directions
+    const cut = (P, a, b, c) => { const O = []; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], u = a * p[0] + b * p[1] - c, v = a * q[0] + b * q[1] - c; if (u >= 0) O.push(p); if (u * v < 0) { const k = u / (u - v); O.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]); } } return O; }, size = P => { let s = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; s += p[0] * q[1] - q[0] * p[1]; } return Math.abs(s) / 2; };
+    let L = [[[x - w / 2, z + d / 2], [x + w / 2, z + d / 2], [x + w / 2, z - d / 2], [x - w / 2, z - d / 2]]]; for (const [ax, az, bx, bz, r] of this.streets || []) { const l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l, E = [[-uz, ux, ax, az, r], [uz, -ux, ax, az, r], [ux, uz, bx, bz, r * .5], [-ux, -uz, ax, az, r * .5]].map(([a, b, px, pz, by]) => [a, b, a * px + b * pz + by]); L = L.flatMap(P => { const out = []; let rest = P; for (const [a, b, c] of E) { out.push(cut(rest, a, b, c)); rest = cut(rest, -a, -b, -c); if (rest.length < 3) return [P]; } return size(rest) < .05 ? [P] : out.filter(q => q.length > 2 && size(q) > .6); }); }
+    const at = (p, up) => V.set(p[0], up, p[1]).applyMatrix4(this.base).toArray(), k = rgb(col), f = FIN[col] || this.fin; for (const P of L) { const T = P.map(p => at(p, y + h)), B = P.map(p => at(p, y)); for (let i = 1; i + 1 < T.length; i++) this.tri(T[0], T[i], T[i + 1], k, f, f, f); for (let i = 0; i < T.length; i++) { const j = (i + 1) % T.length; this.quad(B[i], B[j], T[j], T[i], k, [f, f, f, f]); } } return this;
+  }
   gable(col, x, y, z, w, h, d, over = .4) { // ridge runs along z, front faces +z
     const t = (a, b, c) => V.set(a, b, c).applyMatrix4(this.base).toArray(), k = rgb(col), W = w / 2 + over, D = d / 2 + over;
     const A = t(x - W, y, z + D), B = t(x + W, y, z + D), C = t(x, y + h, z + D), a = t(x - W, y, z - D), b = t(x + W, y, z - D), c = t(x, y + h, z - D);
@@ -123,7 +128,7 @@ export function parasol(b, x, y, z, h, r, col = GOLD) {
 export const landmark = {
   gate(b, glow) {
     for (const s of [-1, 1]) {
-      b.box('#c9ad86', s * 28.6, -1.6, 0, 47, 1.77, 34);
+      b.slab('#c9ad86', s * 28.6, -1.6, 0, 47, 1.77, 34);
       b.box(BRICK, s * 26, 0, 0, 36, 5, 3.2); b.box('#8f4430', s * 26, 0, 0, 36.3, .8, 3.7);
       for (let i = 0; i < 13; i++) b.box(i % 2 ? '#b35d43' : BRICK, s * (9.4 + i * 2.75), 5, 1.1, 1.6, 1.1, 1);
       b.box('#b35d43', s * 10, 0, 0, 5.4, 6.6, 5.2); b.box('#8f4430', s * 10, 6.6, 0, 6, .5, 5.8);
@@ -135,7 +140,7 @@ export const landmark = {
     }
   },
   kings(b, glow) {
-    b.box('#d8c7a6', 0, -1.6, 4, 44, 1.75, 40); b.box('#c4ae86', 0, .15, 4, 30, .12, 26);
+    b.slab('#d8c7a6', 0, -1.6, 4, 44, 1.75, 40); b.box('#c4ae86', 0, .15, 4, 30, .12, 26);
     // the old city hall behind the square
     b.box(PLASTER, 0, 0, -22, 40, 9.5, 11); b.gable('#9a4a33', 0, 9.5, -16.5, 12, 4, 2.4); b.box('#9a4a33', 0, 9.5, -22, 42, .5, 13); b.add(unit.cone4, '#8c4130', 0, 11.7, -22, 31, 3.6, 10);
     for (let i = -6; i <= 6; i++) { b.box('#fffaf0', i * 3, 0, -15.8, .5, 9.4, .5); if (i < 6) for (const y of [1.2, 5.8]) b.box('#4f6f63', i * 3 + 1.5, y, -16.45, 1.5, 2.5, .15); }
@@ -150,7 +155,7 @@ export const landmark = {
     glow.push([-6, 1.6, 4], [6, 1.6, 4], [0, 1.6, 4.5], [-15, 5, -14], [15, 5, -14]);
   },
   market(b, glow) {
-    b.box('#8c867c', 0, -1.6, 0, 74, 1.72, 17);
+    b.slab('#8c867c', 0, -1.6, 0, 74, 1.72, 17);
     const cols = ['#d62f2f', '#1f7a5c', '#f2a51f', '#2f6fb0', '#d9487d', '#e8e3d8'];
     for (let i = 0; i < 12; i++) {
       const x = -33 + i * 6, z = i % 2 ? -.6 : .4, c = cols[i % 6];
@@ -166,7 +171,7 @@ export const landmark = {
     for (let i = 0; i < 6; i++) { const x = -36 + i * 12; b.bar('#3a3a3a', [x, 3.7, 3], [x + 12, 3.7, 3], .025); b.cyl('#6d6d6d', x, 0, 3, .06, 3.8, 1); }
   },
   mall(b, glow) {
-    b.box('#c8c2b6', 0, -1.6, 16, 96, 1.75, 84);
+    b.slab('#c8c2b6', 0, -1.6, 16, 96, 1.75, 84);
     const w = '#f3ede2', g = '#6fa3b8';
     for (let f = 0; f < 5; f++) {
       const y = .2 + f * 5, k = 84 - f * 5; b.box(g, 0, y, -2 + f * .4, k - 2, 3.6, 38); b.box(w, 0, y + 3.5, -2 + f * .4, k + 1.5, 1.6, 41);
@@ -179,7 +184,7 @@ export const landmark = {
     for (let i = 0; i < 8; i++) glow.push([-36 + i * 10, 4, 22]); glow.push([33, 28, 25]);
   },
   uni(b, glow) {
-    b.box('#cfc6b2', 0, -1.6, 6, 60, 1.7, 16);
+    b.slab('#cfc6b2', 0, -1.6, 6, 60, 1.7, 16);
     for (const s of [-1, 1]) {
       b.box('#f4efe4', s * 17, 0, 0, 22, 2.6, 1.4); b.box('#5b2c83', s * 17, 2.6, 0, 22.6, .4, 1.8); b.box('#f4efe4', s * 6.5, 0, 0, 2.2, 7, 2.2); b.pyr('#5b2c83', s * 6.5, 7, 0, 3, 2.2, 3); b.ball(GOLD, s * 6.5, 9.4, 0, .3);
       for (let i = 0; i < 14; i++) b.ball(['#7d4bb0', '#b985d8', '#f2c14e'][i % 3], s * (7.5 + i * 1.5), .35, 1.7, .5, .4, .5);
@@ -190,7 +195,7 @@ export const landmark = {
     for (let i = 0; i < 6; i++) person(b, -10 + i * 4, 6 + i % 3 * 2, i, '#f7f7f2', '#2b2b45');
   },
   srivichai(b, glow) {
-    b.box('#e4d9c2', 0, -1.6, 0, 40, 1.75, 30); for (let i = 0; i < 4; i++) b.box('#f1e9d8', 0, .15 + i * .3, 0, 15 - i * 1.6, .3, 12 - i * 1.6);
+    b.slab('#e4d9c2', 0, -1.6, 0, 40, 1.75, 30); for (let i = 0; i < 4; i++) b.box('#f1e9d8', 0, .15 + i * .3, 0, 15 - i * 1.6, .3, 12 - i * 1.6);
     b.box('#ffffff', 0, 1.35, 0, 4, 1.8, 4); b.box(GOLD, 0, 3.05, 0, 4.4, .25, 4.4);
     b.cone('#d9741c', 0, 3.3, 0, 1.15, 4.4); b.cyl('#e07f22', 0, 3.3, 0, .72, 2.6); b.box('#e88b2a', 0, 5.4, 0, 1.45, 1.4, .8); b.ball('#b5794d', 0, 7.25, 0, .46, .55, .46); b.bar('#8a5a2b', [.95, 3.3, .7], [.95, 6.6, .4], .06);
     for (const x of [-6, 6]) for (const z of [-4.4, 4.4]) { b.cyl('#9c2f22', x, 0, z, .28, 6.4); }
@@ -201,7 +206,7 @@ export const landmark = {
     glow.push([-2.6, 2.4, 3], [2.6, 2.4, 3], [-9, 5, 4], [9, 5, 4], [0, 8, 1]);
   },
   phalat(b, glow) {
-    b.box('#8d8a72', 0, -4, -2, 34, 4.1, 34);
+    b.slab('#8d8a72', 0, -4, -2, 34, 4.1, 34);
     const keep = b.base.clone(); const sub = (x, y, z, r) => { b.base.copy(keep).multiply(new THREE.Matrix4().makeRotationY(r).setPosition(x, y, z)); };
     sub(-5, 0, -8, .1); wihan(b, 8, 12, 3.6, ROOF2); sub(8, 0, -7, 0); chedi(b, 3, 13, '#8a9468', '#767c5e'); b.base.copy(keep);
     for (const s of [-1, 1]) { b.box('#8f8a78', s * 3, 0, 11, 1, 3.4, 1); b.pyr('#6f6d5a', s * 3, 3.4, 11, 1.7, 1.5, 1.7); b.ball('#7d7a62', s * 5.2, .9, 11.5, .7, .9, .8); b.ball('#7d7a62', s * 5.2, 1.9, 11.8, .45); }
@@ -223,7 +228,7 @@ export const landmark = {
   },
   temple(b, glow) {
     const RISE = 22, RUN = 48, z0 = 0; // stairs climb away from the road
-    b.box('#d5c6a8', 0, -1.6, 8, 60, 1.72, 13);
+    b.slab('#d5c6a8', 0, -1.6, 8, 60, 1.72, 13);
     for (let i = 0; i < 44; i++) b.box(i % 2 ? '#c9b48f' : '#d9c7a4', 0, i * RISE / 44 - 1.5, z0 - i * RUN / 44, 7, 2, 1.3);
     const naga = [];
     for (const s of [-1, 1]) {
