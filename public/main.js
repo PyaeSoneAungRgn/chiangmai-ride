@@ -86,7 +86,7 @@ function setup() {
 }
 const SUN = new THREE.Vector3(.62, .55, -.2).normalize();
 function size() { const w = innerWidth, h = innerHeight; dirty = 3; renderer.setPixelRatio(sharp()); renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = baseFov(); cam.updateProjectionMatrix(); map?.draw(); }
-const baseFov = () => innerWidth < innerHeight ? 70 : 56;
+const baseFov = () => innerWidth < innerHeight ? 70 : st.mode === 'menu' ? 47 : 56; // the home page looks a little closer at the city
 const sunk = e => city.f[e] & F.RAISED ? 0 : .022 * city.c[e]; // smaller roads are drawn a little lower, and wheels must touch them
 let homeTop, underMat; function under(w, l) { // the soft dark patch right under a vehicle, there in every light
   underMat ||= new THREE.MeshBasicMaterial({ map: poolTex(), alphaMap: null, color: '#000000', transparent: true, opacity: .62, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); const o = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), underMat); o.position.y = .025; return o;
@@ -262,7 +262,7 @@ function homeFrame(e, l) { // the scooter stands clear of the words: to the righ
   const [dx, dz] = HOMEVIEW.face; if (innerWidth < innerHeight) { // tilt the view so the scooter is in the middle of the free part above the words
     e.y = Math.max(P.y + 2.5, world.groundH(e.x, e.z) + .7);
     if (homeTop === undefined) homeTop = document.querySelector('.menu .th').getBoundingClientRect().top / innerHeight || .45; const far = Math.hypot(P.x - e.x, P.z - e.z), up = 1 - 2 * clamp(homeTop - .13, .16, .5), a = Math.atan2(e.y - P.y - .75, far) + Math.atan(up * Math.tan(baseFov() * Math.PI / 360)), d = Math.hypot(l.x - e.x, l.z - e.z); l.y = e.y - Math.tan(a) * d; return;
-  } const s = innerHeight < 480 ? innerWidth < 760 ? 3.7 : 2.8 : .9; for (const v of [e, l]) { v.x += dz * s; v.z -= dx * s; }
+  } const s = innerHeight < 480 ? innerWidth < 760 ? 3.9 : 3 : .8, back = 1.4; e.x -= dx * back; e.z -= dz * back; e.y += .5; for (const v of [e, l]) { v.x += dz * s; v.z -= dx * s; }
 }
 function photoCam(e, l, m = st.stop, yaw = st.yaw, pitch = st.pitch) {
   let dx, dz; if (m.face) { [dx, dz] = m.face; } else if (m.x === undefined || Math.hypot(m.x - P.x, m.z - P.z) < 3) { dx = P.dx; dz = P.dz; } else { dx = m.x - P.x; dz = m.z - P.z; if (m.id === 'temple') { dx += Math.sin(m.ry) * -30; dz += Math.cos(m.ry) * -30; } }
@@ -283,7 +283,7 @@ let tt; function toast(t) { $('toast').textContent = t; $('toast').classList.add
 let lamp = null, lampAsk = false; async function awake() { // a phone's screen would switch itself off while the bike cruises
   const want = st.mode !== 'menu' && st.mode !== 'load' && !st.paused && !document.hidden; if (!want) { lamp?.release().catch(() => { }); lamp = null; return; } if (lamp && !lamp.released || lampAsk || !navigator.wakeLock) return; lampAsk = true; try { lamp = await navigator.wakeLock.request('screen'); } catch { lamp = null; } lampAsk = false;
 }
-function ui() { awake(); document.body.dataset.mode = st.mode === 'turn' ? 'ride' : st.mode; $('thumb').hidden = true; if (st.mode !== 'photo') sound.hush(st.mode === 'menu' || st.paused); }
+function ui() { awake(); world.look = st.mode === 'menu' ? 1 : st.mode === 'photo' && st.stop?.id === 'view2' ? 1 : st.mode === 'photo' && st.stop?.id === 'view' ? 2 : 0; document.body.dataset.mode = st.mode === 'turn' ? 'ride' : st.mode; $('thumb').hidden = true; if (st.mode !== 'photo') sound.hush(st.mode === 'menu' || st.paused); }
 const far = d => d > 950 ? (d / 1000).toFixed(d > 9950 ? 0 : 1) + ' km' : Math.max(10, Math.round(d / 10) * 10) + ' m', put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 function plate(id, o, j) { const b = $(id); b.hidden = !o; if (!o) return; put(id + 'Name', city.title(o.e)); b.classList.toggle('on', o.e === st.route?.steps[st.route.i + 1]?.e); put(id + 'Far', far(j.d)); }
 function hud() {
