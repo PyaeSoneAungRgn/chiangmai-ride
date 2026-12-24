@@ -4,14 +4,14 @@ import { t as say } from './lang.js';
 import { STATIONS } from './radio.js';
 const ACTIONS = [
   ['up', 'Faster', ['ArrowUp', 'KeyW']], ['down', 'Slower and stop', ['ArrowDown', 'KeyS']], ['left', 'Steer left', ['ArrowLeft', 'KeyA']], ['right', 'Steer right', ['ArrowRight', 'KeyD']],
-  ['stop', 'Stop at a famous place, take the photo', ['Space', 'KeyF']], ['photo', 'Photo anywhere', ['KeyP', '']], ['map', 'Map', ['KeyN', '']], ['time', 'Change the time of day', ['KeyT', '']],
+  ['use', 'Get off, get on, take a vehicle', ['KeyE', '']], ['stop', 'Stop at a famous place, take the photo', ['Space', 'KeyF']], ['photo', 'Photo anywhere', ['KeyP', '']], ['map', 'Map', ['KeyN', '']], ['time', 'Change the time of day', ['KeyT', '']],
   ['radio', 'Change the radio station', ['KeyR', '']], ['sound', 'Sound on or off', ['KeyM', '']], ['settings', 'Settings', ['KeyO', '']], ['pause', 'Pause', ['Escape', 'Enter']],
 ];
 const seg = (id, name, note, opts, start) => ({ id, name, note, opts, start }), slider = (id, name, note, start) => ({ id, name, note, slider: true, start });
 const PAGES = {
   controls: { name: 'Controls', rows: [seg('swap', 'Touch buttons', 'Which thumb steers', [[0, 'Steer left hand'], [1, 'Steer right hand']], 0)] },
   ride: { name: 'Riding', rows: [
-    seg('play', 'Way to ride', 'Chill: nothing can hurt you. Naughty: leave the road, hit things, fall off and get back on.', [['chill', 'Chill'], ['naughty', 'Naughty']], 'chill'),
+    seg('play', 'Way to ride', 'Chill: nothing can hurt you. Naughty: leave the road, hit things, get off and walk, and take other people’s vehicles.', [['chill', 'Chill'], ['naughty', 'Naughty']], 'chill'),
     seg('cruise', 'Cruising speed', 'The bike holds this by itself, in km/h. Small streets stay slower.', [[30, '30'], [40, '40'], [50, '50'], [60, '60']], 50),
     seg('help', 'Help in bends', 'How much of each bend the bike follows for you', [[.7, 'Less'], [.86, 'Normal'], [.96, 'More']], .86),
     seg('steer', 'Steering', 'How quickly the bike answers', [[.75, 'Relaxed'], [1, 'Normal'], [1.3, 'Quick']], 1),
@@ -48,7 +48,7 @@ export class Settings {
     this.own = null; // the player's own values while a room's settings hold
     Object.assign(this, o); const was = this.store.get('settings', {}) || {}; this.v = {}; this.page = this.touch ? 'ride' : 'controls';
     for (const p of Object.values(PAGES)) for (const r of p.rows) this.v[r.id] = this.legal(r, was[r.id]) ? was[r.id] : r.start;
-    const k = this.store.get('shortcuts', {}) || {}, used = new Set(); this.keys = {}; for (const [id, , d] of ACTIONS) { const mine = Array.isArray(k[id]) && k[id].length === 2 ? k[id] : d; this.keys[id] = mine.map((c, i) => id === 'pause' && !i ? 'Escape' : typeof c !== 'string' || NEVER.test(c) || c === 'Escape' || used.has(c) ? '' : (used.add(c), c)); }
+    const k = this.store.get('shortcuts', {}) || {}, used = new Set(), own = new Set(Object.values(k).flat()); this.keys = {}; for (const [id, , d] of ACTIONS) { const mine = Array.isArray(k[id]) && k[id].length === 2 ? k[id] : Object.keys(k).length ? d.map(c => own.has(c) ? '' : c) : d; /* a new action never takes a key that the player already uses */ this.keys[id] = mine.map((c, i) => id === 'pause' && !i ? 'Escape' : typeof c !== 'string' || NEVER.test(c) || c === 'Escape' || used.has(c) ? '' : (used.add(c), c)); }
     this.link(); navigator.keyboard?.getLayoutMap?.().then(m => { this.layout = m; this.link(); this.draw(); this.changed('keys'); }).catch(() => { });
   }
   legal(r, v) { return r.slider ? typeof v === 'number' && v >= 0 && v <= 100 : r.opts.some(o => o[0] === v); }

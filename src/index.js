@@ -38,8 +38,8 @@ export class Room extends DurableObject {
   webSocketMessage(ws, data) {
     const now = Date.now(), r = this.rate.get(ws) || { n: 0, t: now }; if (now - r.t > 1000) { r.n = 0; r.t = now; } this.rate.set(ws, r); if (++r.n > PER_SECOND) { if (r.n > PER_SECOND * 5) ws.close(4029, 'too many messages'); return; }
     if (typeof data !== 'string' || data.length > 260) return; let m; try { m = JSON.parse(data); } catch { return; } const me = ws.deserializeAttachment();
-    if (Array.isArray(m)) { // [time, x, z, height, heading, speed, lean, state]
-      if (!me?.id || m.length !== 8 || !m.every(Number.isFinite)) return; this.last.set(me.id, m); this.tell(JSON.stringify([me.id, ...m]), ws); return;
+    if (Array.isArray(m)) { // [time, x, z, height, heading, speed, lean, state, and what they ride: a kind of vehicle (0 to 7) or 9 on foot. Left out: their own scooter]
+      if (!me?.id || m.length < 8 || m.length > 9 || !m.every(Number.isFinite) || m.length > 8 && !(Number.isInteger(m[8]) && m[8] >= 0 && m[8] <= 9)) return; this.last.set(me.id, m); this.tell(JSON.stringify([me.id, ...m]), ws); return;
     }
     if (!m || typeof m !== 'object') return;
     if (m.hit) { // one rider ran into another: told to that rider, if both ride in Naughty mode (state 3) and are close
@@ -55,8 +55,8 @@ export class Room extends DurableObject {
     if (old) { old[0].serializeAttachment(null); old[0].close(4001, 'joined again'); all = all.filter(q => q !== old); } if (all.length >= FULL) { ws.close(4008, 'full'); return; }
     let id = old?.[1].id; if (!id) { id = 1; while (all.some(([, a]) => a.id === id)) id++; this.last.delete(id); }
     const { r: rules = '', s: since = now, o: maker = '' } = all[0]?.[1] || old?.[1] || { r: short(m.r), s: now - age(m.t), o: k }; // the first one in makes the room, with the settings they chose
-    ws.serializeAttachment({ id, n, c, l, k, j: old?.[1].j || now, r: rules, s: since, o: maker }); const h = this.host();
-    ws.send(JSON.stringify({ you: id, h, r: rules, t: now - since, all: all.map(([, a]) => ({ id: a.id, n: a.n, c: a.c, l: a.l, p: this.last.get(a.id) })) })); this.tell(JSON.stringify({ in: { id, n, c, l, new: old ? 0 : 1 }, h }), ws);
+    ws.serializeAttachment({ id, n, c, l, k, j: old?.[1].j || now, r: rules, s: since, o: maker }); const h = this.host(); // w: 1 tells the game that this server passes on what people ride
+    ws.send(JSON.stringify({ you: id, h, r: rules, t: now - since, w: 1, all: all.map(([, a]) => ({ id: a.id, n: a.n, c: a.c, l: a.l, p: this.last.get(a.id) })) })); this.tell(JSON.stringify({ in: { id, n, c, l, new: old ? 0 : 1 }, h }), ws);
   }
 
   gone(ws) { const me = ws.deserializeAttachment(); if (!me?.id) return; ws.serializeAttachment(null); this.last.delete(me.id); this.tell(JSON.stringify({ out: me.id, h: this.host() }), ws); }

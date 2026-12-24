@@ -27,7 +27,7 @@ export class City {
   async places() { if (this.P) return this.P; const p = await this.rest, [x, z, k] = await Promise.all([i16(p.x), i16(p.z), unpack(p.k)]); return this.P = { n: p.n, x, z, k, kinds: p.kinds }; }
   async roads(R) {
     const [nx, nz, nh, a, b, c, f, n, k, px, pz, ph] = await Promise.all([i32(R.nx), i32(R.nz), i16(R.nh), i32(R.a), i32(R.b), unpack(R.c), unpack(R.f), i16(R.n), i16(R.k), i16(R.px), i16(R.pz), i16(R.ph)]);
-    const E = this.E = a.length, N = this.N = nx.length; Object.assign(this, { a, b, c, f, n, names: R.names });
+    const E = this.E = a.length, N = this.N = nx.length; Object.assign(this, { a, b, c, f, n, names: R.names }); { const bare = s => s.replace(/^ถนน|\s/g, ''), en = new Map(), th = new Map(); for (const [p, q] of R.names) if (p && q) { const k = bare(q), was = en.get(k); if (!was || p.length < was.length) en.set(k, p); th.set(p, q); } for (const q of R.names) if (!q[0]) q[0] = en.get(bare(q[1])) || ''; else if (!q[1]) q[1] = th.get(q[0]) || ''; } // a street that is named in one language only on part of its way
     const at = this.at = new Uint32Array(E + 1); for (let e = 0; e < E; e++) at[e + 1] = at[e] + k[e] + 2;
     const X = this.X = new Float32Array(at[E]), Z = this.Z = new Float32Array(at[E]), Y = this.Y = new Float32Array(at[E]), len = this.len = new Float32Array(E), top = this.top = new Uint8Array(E);
     this.nx = Float32Array.from(nx, v => v / 10); this.nz = Float32Array.from(nz, v => v / 10); this.nh = Float32Array.from(nh, v => v / 10);
@@ -63,10 +63,13 @@ export class City {
   line(e, most, tight = .06) {
     const { X, Y, Z } = this, s = this.at[e], n = this.at[e + 1] - s, P = [], m = new Float32Array(n * 2), g = (i) => [X[s + i], Z[s + i]]; const D = []; for (let i = 0; i < n - 1; i++) D.push(Math.max(.05, Math.hypot(X[s + i + 1] - X[s + i], Z[s + i + 1] - Z[s + i])));
     const dir = i => [(X[s + i + 1] - X[s + i]) / D[i], (Z[s + i + 1] - Z[s + i]) / D[i]], end = (v, first) => { const o = this.pair(v).get(e), u = dir(first ? 0 : n - 2); if (o === undefined) return u; const l = this.leave(o, v), sg = first ? -1 : 1, x = u[0] + l[0] * sg, z = u[1] + l[1] * sg, q = Math.hypot(x, z) || 1; return [x / q, z / q]; };
-    const M = [end(this.a[e], true)]; for (let i = 1; i < n - 1; i++) { const p = dir(i - 1), q = dir(i), a = D[i - 1], b = D[i]; M.push([(p[0] * b + q[0] * a) / (a + b), (p[1] * b + q[1] * a) / (a + b)]); } M.push(end(this.b[e], false));
-    for (let i = 0; i < n - 1; i++) {
-      const d = D[i], [x0, z0] = g(i), [x1, z1] = g(i + 1), A = M[i], B = M[i + 1], u = dir(i), bend = Math.acos(clamp(A[0] * u[0] + A[1] * u[1], -1, 1)) + Math.acos(clamp(B[0] * u[0] + B[1] * u[1], -1, 1)), k = Math.max(1, Math.ceil(d / most), Math.min(Math.ceil(d / 2), Math.ceil(bend / tight)));
-      for (let j = i ? 1 : 0; j <= k; j++) { const t = j / k, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2; P.push([h0 * x0 + h1 * d * A[0] + h2 * x1 + h3 * d * B[0], mix(Y[s + i], Y[s + i + 1], t), h0 * z0 + h1 * d * A[1] + h2 * z1 + h3 * d * B[1]]); }
+    const M = [end(this.a[e], true)]; for (let i = 1; i < n - 1; i++) { const p = dir(i - 1), q = dir(i), most = Math.max(12, 14.4 / Math.max(.001, Math.hypot(q[0] - p[0], q[1] - p[1]))), a = Math.min(most, D[i - 1]), b = Math.min(most, D[i]); M.push([(p[0] * b + q[0] * a) / (a + b), (p[1] * b + q[1] * a) / (a + b)]); } M.push(end(this.b[e], false));
+    for (let i = 0; i < n - 1; i++) { // each straight part is one curve, or up to three: beside a sharp bend only the last few metres are rounded, so the street never swings away from where it really is
+      const d = D[i], [x0, z0] = g(i), u = dir(i), A = M[i], B = M[i + 1], near = T => T[0] * u[0] + T[1] * u[1] < .1 ? 10 : Math.max(10, 7.2 / Math.max(.001, Math.abs(T[0] * u[1] - T[1] * u[0]))), ra = near(A), rb = near(B), a = ra < d - 3 ? ra : 0, b = rb < d - a - 3 ? d - rb : d;
+      for (const [f, w, F, G] of [a && [0, a, A, u], [a, b, a ? u : A, b < d ? u : B], b < d && [b, d, u, B]].filter(Boolean)) {
+        const l = w - f, bend = Math.acos(clamp(F[0] * u[0] + F[1] * u[1], -1, 1)) + Math.acos(clamp(G[0] * u[0] + G[1] * u[1], -1, 1)), k = Math.max(1, Math.ceil(l / most), Math.min(Math.ceil(l / 2), Math.ceil(bend / tight))), px = x0 + u[0] * f, pz = z0 + u[1] * f;
+        for (let j = i || f ? 1 : 0; j <= k; j++) { const t = j / k, t2 = t * t, t3 = t2 * t, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2; P.push([px + (h2 * u[0] + h1 * F[0] + h3 * G[0]) * l, mix(Y[s + i], Y[s + i + 1], (f + l * t) / d), pz + (h2 * u[1] + h1 * F[1] + h3 * G[1]) * l]); }
+      }
     } return P;
   }
   // ---- which road is here?

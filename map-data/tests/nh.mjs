@@ -1,0 +1,1 @@
+export default async ({ run, shot, p }) => { await run(async () => { const R = __ride; R.set.set('play', 'naughty'); await R.rideFrom(-30, 1, -1, 0); R.st.crashes = 3; R.go(60); R.st.toastTest = 1; R.frame(); }); await shot('ride'); await run(() => __ride.openPanel('pause')); await p.waitForTimeout(200); await shot('pause'); };

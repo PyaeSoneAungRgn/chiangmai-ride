@@ -1,0 +1,12 @@
+import { chromium } from 'playwright-core'; import http from 'http'; import fs from 'fs'; import path from 'path';
+const root = process.env.ROOT || '/root/game/open', T = { html: 'text/html', js: 'text/javascript', json: 'application/json' };
+const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : decodeURI(q.url.split('?')[0])); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(d || ''); }); }).listen(0);
+const [, , out, script, w = 1000, h = 620, mob = ''] = process.argv;
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const ctx = await b.newContext({ viewport: { width: +w, height: +h }, hasTouch: !!mob, isMobile: !!mob, deviceScaleFactor: 1 }), p = await ctx.newPage(); let errs = 0;
+p.on('console', m => { if (m.type() === 'error' || /THREE/.test(m.text())) { console.log('ERR', m.text().slice(0, 1500)); if (!/404|ERR_/.test(m.text()) && ++errs > 3) process.exit(1); } else if (/^LOG/.test(m.text())) console.log(m.text()); }); p.on('pageerror', e => console.log('PAGEERR', e.stack.slice(0, 900)));
+await p.route(/googleapis|gstatic/, r => r.abort());
+await p.addInitScript(c => {  if (c) Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => c }); }, +process.env.CORES || 0); const t0 = Date.now(); await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction(() => window.__ride || document.getElementById('bar').hidden, null, { timeout: 60000 }); console.log('loaded', Date.now() - t0);
+const shot = n => p.screenshot({ path: `${out}-${n}.jpg`, quality: 88, type: 'jpeg' }), run = (f, a) => p.evaluate(f, a);
+await p.evaluate(() => { const R = window.__ride; R.go = (n, dt = .04) => { for (let i = 0; i < n; i++) R.step(dt); }; R.at = async (x, z, hx, hz, day) => { await R.rideFrom(x, z, hx, hz); if (day !== undefined) R.st.day = day; R.st.v = 11; R.go(25); R.world.update(R.P.x, R.P.z, 0, true); R.setSnap(); R.go(1); R.frame(); return [R.P.x | 0, R.P.y | 0, R.P.z | 0, document.getElementById('road').textContent, R.renderer.info.render.triangles, R.renderer.info.render.calls]; }; });
+await (await import(script)).default({ p, shot, run, T0: t0 }); console.log('done', Date.now() - t0); process.exit(0);

@@ -1,0 +1,18 @@
+import { chromium } from 'playwright-core'; import http from 'http'; import fs from 'fs'; import path from 'path';
+const root = '/root/game/site', T = { html: 'text/html', js: 'text/javascript', json: 'application/json' };
+const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : decodeURI(q.url.split('?')[0])); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(d || ''); }); }).listen(0);
+const [, , out, jobs, w = 1000, h = 620, mob = ''] = process.argv;
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const ctx = await b.newContext({ viewport: { width: +w, height: +h }, hasTouch: !!mob, isMobile: !!mob, deviceScaleFactor: 1 }), p = await ctx.newPage();
+p.on('console', m => { if (m.type() === 'error') { console.log('ERR', m.text()); if (!/404/.test(m.text())) process.exit(1); } }); p.on('pageerror', e => console.log('PAGEERR', e.stack));
+await p.route(/jsdelivr/, r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync('/root/game/node_modules/three/build/' + r.request().url().split('/').pop()) }));
+await p.addInitScript(c => {  if (c) Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => c }); }, +process.env.CORES || 0); const t0 = Date.now(); await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction(() => window.__ride, null, { timeout: 25000 }); console.log('loaded', Date.now() - t0);
+
+const S = () => p.evaluate(() => { const q = window.__ride.st; return { mode: q.mode, s: +q.s.toFixed(1), off: +q.off.toFixed(2), v: +q.v.toFixed(1), stop: q.stop?.id, photos: Object.keys(q.photos), paused: !!q.paused }; });
+const L = async n => console.log(n, JSON.stringify(await S()));
+await p.click('[data-c="2"]'); await p.click('#start'); await p.waitForTimeout(2500); await L('cruise'); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(1500); await p.keyboard.up('ArrowRight'); await L('steer right');
+await p.mouse.move(240, 150); await p.mouse.down(); await p.mouse.move(130, 150); await p.waitForTimeout(700); console.log('drag', await p.evaluate(() => [window.__ride.st.drag, window.__ride.st.lean])); await p.mouse.up(); console.log('let go', await p.evaluate(() => window.__ride.st.drag)); await p.keyboard.press('Escape'); await L('esc'); await p.click('#from2'); await p.click('[data-i="8"]'); await L('jump to last viewpoint');
+await p.evaluate(() => { const q = window.__ride; q.st.s = q.STOPS[8].s - 20; q.st.v = 6; }); await p.waitForTimeout(300); await p.keyboard.press('Space'); await p.waitForFunction(() => window.__ride.st.mode === 'photo', null, { timeout: 25000 }); await L('stopped'); await p.keyboard.press('Space'); await p.waitForTimeout(300); await L('photo'); await p.click('#go'); await p.waitForTimeout(500); await L('go on');
+await p.evaluate(() => { const q = window.__ride; q.st.s = q.world.L - 70; }); await p.waitForFunction(() => window.__ride.st.mode === 'photo', null, { timeout: 25000 }); await L('temple'); await p.click('#shot'); await p.click('#go'); await p.waitForTimeout(300); await L('end'); console.log(await p.textContent('#albumLead')); await p.screenshot({ path: out + '-end.png' });
+await p.reload(); await p.waitForFunction(() => window.__ride, null, { timeout: 25000 }); await L('after reload');
+await b.close(); srv.close();
