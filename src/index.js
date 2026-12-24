@@ -36,12 +36,12 @@ export class Room extends DurableObject {
       const p = this.last.get(me?.id), q = this.last.get(m.hit); if (!p || !q || m.hit === me.id || p[7] !== 3 || q[7] !== 3 || Math.hypot(p[1] - q[1], p[2] - q[2]) > 60 || !Array.isArray(m.a) || m.a.length !== 5 || !m.a.every(Number.isFinite)) return;
       for (const [to, a] of this.riders()) if (a.id === m.hit) to.send(JSON.stringify({ hit: me.id, a: m.a })); return;
     }
-    const n = text(m.n) || 'Rider', c = Number.isInteger(m.c) && m.c >= 0 && m.c < 5 ? m.c : 0;
-    if (me?.id) { ws.serializeAttachment({ ...me, n, c }); this.tell(JSON.stringify({ in: { id: me.id, n, c } }), ws); return; } // a new name or colour
+    const n = text(m.n) || 'Rider', c = Number.isInteger(m.c) && m.c >= 0 && m.c < 36 ? m.c : 0, l = typeof m.l === 'string' && /^[0-9a-z]{1,16}$/.test(m.l) ? m.l : ''; // l: the rider's look, a letter or digit for each choice
+    if (me?.id) { ws.serializeAttachment({ ...me, n, c, l }); this.tell(JSON.stringify({ in: { id: me.id, n, c, l } }), ws); return; } // a new name or colour
     const k = typeof m.k === 'string' ? m.k.slice(0, 40) : ''; let all = this.riders(), old = k && all.find(([, a]) => a.k === k); // the same player again after a lost connection takes back their place
     if (old) { old[0].serializeAttachment(null); old[0].close(4001, 'joined again'); all = all.filter(q => q !== old); } if (all.length >= FULL) { ws.close(4008, 'full'); return; }
     let id = old?.[1].id; if (!id) { id = 1; while (all.some(([, a]) => a.id === id)) id++; this.last.delete(id); }
-    ws.serializeAttachment({ id, n, c, k }); ws.send(JSON.stringify({ you: id, all: all.map(([, a]) => ({ id: a.id, n: a.n, c: a.c, p: this.last.get(a.id) })) })); this.tell(JSON.stringify({ in: { id, n, c, new: old ? 0 : 1 } }), ws);
+    ws.serializeAttachment({ id, n, c, l, k }); ws.send(JSON.stringify({ you: id, all: all.map(([, a]) => ({ id: a.id, n: a.n, c: a.c, l: a.l, p: this.last.get(a.id) })) })); this.tell(JSON.stringify({ in: { id, n, c, l, new: old ? 0 : 1 } }), ws);
   }
 
   gone(ws) { const me = ws.deserializeAttachment(); if (!me?.id) return; ws.serializeAttachment(null); this.last.delete(me.id); this.tell(JSON.stringify({ out: me.id }), ws); }

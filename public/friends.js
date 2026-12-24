@@ -3,17 +3,18 @@
 import * as THREE from 'three';
 import { Build, scooterBody, scooterFront, wheel } from './models.js';
 import { against } from './crash.js';
+import { decode, paints } from './look.js';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', LATE = .32, SOON = .06, TURN = Math.PI * 2, mix = (a, b, k) => a + (b - a) * k, wrap = a => a - TURN * Math.round(a / TURN);
 export const isCode = c => /^[A-HJ-NP-Z2-9]{6}$/.test(c || '');
 export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => LETTERS[b % 32]).join('');
 export const together = !window.claude && !/claude/.test(location.hostname); // the copy on claude.ai has no server for rooms
 
-function distant(b, col) { // a friend further off: a handful of plain blocks in the right colours
-  b.box('#1c1d20', 0, .26, .78, .12, .5, .5); b.box('#1c1d20', 0, .26, -.58, .12, .5, .5); b.box(col, 0, .56, -.42, .38, .42, .95); b.box(col, 0, .62, .56, .4, .66, .16); b.box('#2a2c33', 0, .28, .1, .34, .1, 1); b.box('#38507a', 0, .82, .02, .4, .24, .5); b.box('#f4ead2', 0, 1.16, -.2, .44, .56, .3); b.box('#8a5a35', 0, 1.18, -.44, .32, .46, .22); b.box('#f4ead2', 0, 1.14, .12, .62, .12, .5); b.add(BALL, col, 0, 1.6, -.13, .18, .18, .19); b.box('#ff3b2e', 0, .68, -.9, .14, .1, .04);
+function distant(b, col, L) { // a friend further off: a handful of plain blocks in the right colours
+  b.box('#1c1d20', 0, .26, .78, .12, .5, .5); b.box('#1c1d20', 0, .26, -.58, .12, .5, .5); b.box(col, 0, .56, -.42, .38, .42, .95); b.box(col, 0, .62, .56, .4, .66, .16); b.box('#2a2c33', 0, .28, .1, .34, .1, 1); b.box(L.trousers, 0, .82, .02, .4, .24, .5); b.box(L.shirt, 0, 1.16, -.2, .44, .56, .3); if (L.bag) b.box(L.bag === 1 ? '#8a5a35' : L.bag === 2 ? '#23242a' : L.second, 0, 1.18, -.44, .32, .46, .22); b.box(L.shirt, 0, 1.14, .12, .62, .12, .5); b.add(BALL, L.hatCol, 0, 1.6, -.13, .18, .18, .19); b.box('#ff3b2e', 0, .68, -.9, .14, .1, .04);
 }
 const BALL = new THREE.IcosahedronGeometry(1, 1), at = new THREE.Vector3();
 export class Friends {
-  constructor(o) { Object.assign(this, o); this.all = new Map(); this.code = null; this.state = 'off'; this.key = newCode() + newCode(); setInterval(() => this.send(), 200); } // o: {scene, mat, colors, mine(), hello(), event(kind, friend), hitBy(friend, how), tumble(home, near), light}
+  constructor(o) { Object.assign(this, o); this.all = new Map(); this.code = null; this.state = 'off'; this.key = newCode() + newCode(); setInterval(() => this.send(), 200); } // o: {scene, mat, mine(), hello(), event(kind, friend), hitBy(friend, how), tumble(home, near), light}
   get list() { return [...this.all.values()]; }
   get out() { return this.list.filter(f => f.shown); } // those who are on the road now
   join(code) { this.leave(true); this.code = code; this.tries = 0; this.state = 'joining'; this.open(); }
@@ -45,8 +46,8 @@ export class Friends {
     else if (m.out) { const f = this.all.get(m.out); this.drop(m.out); if (f) this.event('out', f); }
   }
   meet(q) {
-    let f = this.all.get(q.id); if (f && f.name === q.n && f.c === q.c) return f; const was = f; if (f) this.undress(f); f = { id: q.id, S: [], lag: Infinity, late: LATE, e: [0, 0, 0, 0], ...was, fell: false, toy: null, name: q.n, c: q.c, color: this.colors[q.c]?.[1] || this.colors[0][1] };
-    f.mesh = new THREE.Group(); f.tilt = new THREE.Group(); [f.near, f.mid, f.dot] = [0, 1, 2].map(n => { const b = new Build(!n); if (n < 2) { scooterBody(b, f.color); scooterFront(b, f.color); for (const z of [.78, -.58]) { b.at(0, .26, z); wheel(b); } } else distant(b, f.color); const o = new THREE.Mesh(b.geo(), this.mat); o.castShadow = !n; f.tilt.add(o); return o; });
+    let f = this.all.get(q.id); if (f && f.name === q.n && f.c === q.c && f.l === q.l) return f; const was = f; if (f) this.undress(f); f = { id: q.id, S: [], lag: Infinity, late: LATE, e: [0, 0, 0, 0], ...was, fell: false, toy: null, name: q.n, c: q.c, l: q.l, look: paints(decode(q.l, q.c)) }; f.color = f.look.scooter;
+    f.mesh = new THREE.Group(); f.tilt = new THREE.Group(); [f.near, f.mid, f.dot] = [0, 1, 2].map(n => { const b = new Build(!n); if (n < 2) { scooterBody(b, f.color, { look: f.look }); scooterFront(b, f.color); for (const z of [.78, -.58]) { b.at(0, .26, z); wheel(b); } } else distant(b, f.color, f.look); const o = new THREE.Mesh(b.geo(), this.mat); o.castShadow = !n; f.tilt.add(o); return o; });
     f.mesh.add(f.tilt); f.mesh.rotation.order = 'YXZ'; f.mesh.visible = false; f.tag = this.sign(f); f.tag.visible = false; this.scene.add(f.mesh, f.tag); this.all.set(q.id, f); return f;
   }
   sign(f) { // the name above the bike, the same size near and far
@@ -67,7 +68,7 @@ export class Friends {
   topple(f, w) { // the friend's scooter in parts and a jointed rider, made the first time they fall close by
     if (!f.toy) {
       const part = make => { const b = new Build(true); make(b); const o = new THREE.Mesh(b.geo(), this.mat); o.castShadow = true; return o; }, root = new THREE.Group(), tilt = new THREE.Group(), w1 = part(b => wheel(b)), w2 = part(b => wheel(b)); w1.position.set(0, .26, .78); w2.position.set(0, .26, -.58);
-      tilt.add(part(b => scooterBody(b, f.color, { part: 'scooter' })), part(b => scooterFront(b, f.color)), w1, w2); root.add(tilt); root.rotation.order = 'YXZ'; this.scene.add(root); const crash = this.tumble(b => ({ x: b.x, y: b.y, z: b.z, yaw: f.h }), () => Math.max(0, 1 - f.far / 60)); crash.dress(f.color); f.toy = { root, tilt, w1, w2, rider: new THREE.Group(), crash };
+      tilt.add(part(b => scooterBody(b, f.color, { part: 'scooter' })), part(b => scooterFront(b, f.color)), w1, w2); root.add(tilt); root.rotation.order = 'YXZ'; this.scene.add(root); const crash = this.tumble(b => ({ x: b.x, y: b.y, z: b.z, yaw: f.h }), () => Math.max(0, 1 - f.far / 60)); crash.dress(f.look); f.toy = { root, tilt, w1, w2, rider: new THREE.Group(), crash };
     }
     const p = f.S.findLast(q => q.s !== 1) || f.S.at(-1), how = f.how || { nx: -Math.sin(w.h), nz: -Math.cos(w.h), vn: p.v * .7, vx: 0, vz: 0 }; f.toy.tilt.rotation.z = w.lean; f.toy.crash.start({ bike: f.toy, x: w.x, y: w.y, z: w.z, h: w.h, v: p.v, kind: 'friend', big: false, ...how }); if (!f.how) f.toy.crash.sound.crash(Math.min(1, .35 + p.v / 28), 'friend'); f.how = null;
   }

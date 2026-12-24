@@ -27,8 +27,8 @@ export class Crash {
   constructor(o) { // o: {scene, mat, calm, low, sound, ground(x, z, y) -> {y, wet}, touch(x, z, y, r) -> {nx, nz, pen, kind, vx, vz} or null, shade}
     Object.assign(this, o); this.bits = new Bits(o.scene, o.low ? 60 : 110); this.on = false; const root = this.root = new THREE.Group(); root.rotation.order = 'YXZ'; root.visible = false; o.scene.add(root); this.look = null;
   }
-  dress(col) { // the same rider as on the scooter, with joints
-    for (const m of [...this.root.children]) { m.traverse(q => q.geometry?.dispose()); this.root.remove(m); } const part = name => { const b = new Build(true); scooterRider(b, col, name); const m = new THREE.Mesh(b.geo(), this.mat); m.castShadow = true; return m; };
+  dress(look) { // the same rider as on the scooter, with joints
+    for (const m of [...this.root.children]) { m.traverse(q => q.geometry?.dispose()); this.root.remove(m); } const part = name => { const b = new Build(true); scooterRider(b, look, name); const m = new THREE.Mesh(b.geo(), this.mat); m.castShadow = true; return m; };
     this.root.add(part('body')); this.arm = []; this.leg = []; this.shin = []; for (const s of [-1, 1]) { const a = part('arm'), l = part('thigh'), k = part('shin'); a.position.set(s * .21, .46, 0); a.scale.x = l.scale.x = s; l.position.set(s * .1, -.02, 0); k.position.set(0, -.42, 0); l.add(k); this.root.add(a, l); this.arm.push(a); this.leg.push(l); this.shin.push(k); }
   }
   pose(a, b, k, swing = 0) { for (const i of [0, 1]) { const s = i ? 1 : -1, v = n => mix(a[n], b[n], k), w = swing * s; this.arm[i].rotation.set(v(0) - w * .7, 0, s * v(1)); this.leg[i].rotation.set(v(2) + w, 0, s * v(3)); this.shin[i].rotation.x = v(4) + Math.max(0, w) * 1.1; } }
