@@ -75,6 +75,7 @@ const SUN = new THREE.Vector3(.62, .55, -.2).normalize(), PATH = [[0, .62, .55, 
 function sunAt(t) { let i = 0; while (i < PATH.length - 2 && PATH[i + 1][0] < t) i++; const a = PATH[i], b = PATH[i + 1], k = clamp((t - a[0]) / (b[0] - a[0]), 0, 1); SUN.set(mix(a[1], b[1], k), mix(a[2], b[2], k), mix(a[3], b[3], k)).normalize(); } // morning behind the rider, evening over the mountain
 function size() { const w = innerWidth, h = innerHeight; dirty = 3; renderer.setPixelRatio(sharp()); renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = baseFov(); cam.updateProjectionMatrix(); map?.draw(); }
 const baseFov = () => innerWidth < innerHeight ? 70 : 56;
+const sunk = e => city.f[e] & F.RAISED ? 0 : .022 * city.c[e]; // smaller roads are drawn a little lower, and wheels must touch them
 function makeBike() {
   if (bike) { scene.remove(bike.root); bike.root.traverse(o => o.geometry?.dispose()); }
   const col = COLORS[st.color][1], m = paint, mk = f => { const b = new Build(true); f(b); const o = new THREE.Mesh(b.geo(), m); o.castShadow = true; return o; };
@@ -148,7 +149,7 @@ function moveTraffic(dt) {
     if (dist < 9 && riding && Math.abs(t.y - P.y) < 3) { // a last bit of elbow room: the vehicle makes way when the two would touch
       const f = -dx * hx - dz * hz, l = dx * hz - dz * hx, w = (small(t) ? .7 : 1.2) + .3; if (Math.abs(f) < t.len / 2 + 1 && Math.abs(l) < w) { t.dodge -= (Math.sign(l) || 1) * Math.min(w - Math.abs(l), 5.5 * dt); if (f > 0) t.now = Math.max(0, t.now - 9 * dt); }
     }
-    p.pos(t.s, t.off + t.dodge, TP); t.x = TP.x; t.y = TP.y; t.z = TP.z; t.hx = TP.dx; t.hz = TP.dz; t.m.geometry = Math.hypot(t.x - P.x, t.z - P.z) < 55 ? t.near : t.far; t.m.position.set(TP.x, TP.y, TP.z); t.m.rotation.set(-Math.atan(TP.slope), TP.head, 0);
+    p.pos(t.s, t.off + t.dodge, TP); t.x = TP.x; t.y = TP.y; t.z = TP.z; t.hx = TP.dx; t.hz = TP.dz; t.m.geometry = Math.hypot(t.x - P.x, t.z - P.z) < 55 ? t.near : t.far; t.m.position.set(TP.x, TP.y - sunk(p.edge(t.s)), TP.z); t.m.rotation.set(-Math.atan(TP.slope), TP.head, 0);
     if (!near || st.mode !== 'ride') { t.beside = near && Math.abs(g) < len + .5; continue; }
     if (dir > 0 && g > -len - 2 && g < 24 && side < 4) st.passing = true;
     if (dir === 0) { if (g > 0 && side < t.len / 2 + 1.1) { const cap = Math.sqrt(9 * Math.max(0, g - 3.4)); if (st.v > cap) st.v = Math.max(cap, st.v - 11 * dt); } continue; }
@@ -228,7 +229,7 @@ function settle(way) { // back onto a road, exactly where the bike is and pointi
 const P = {}, Pc = {}, vA = new THREE.Vector3(), vB = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3(), camPos = new THREE.Vector3(), camLook = new THREE.Vector3(); let snap = true;
 function placeBike(dt) {
   if (st.mode !== 'turn') path.pos(st.s, st.off, P); const c = path.curve(st.s + 2); if (st.mode !== 'ride' && st.mode !== 'turn') { st.lean += (clamp(c * st.v * st.v * .085, -.62, .62) - st.lean) * (1 - Math.exp(-6 * dt)); st.roll = st.bar = 0; st.fork = clamp(c * 1.6, -.6, .6); }
-  bike.root.position.set(P.x, P.y, P.z); bike.root.rotation.set(-Math.atan(P.slope), P.head - st.rel, 0); bike.tilt.rotation.z = st.mode === 'photo' ? .1 : st.lean; bike.front.rotation.y = st.mode === 'photo' ? .35 : -st.fork; bike.w1.rotation.x += st.v * dt / .26; bike.w2.rotation.x += st.v * dt / .26;
+  { const e = path.edge(st.s), k = sunk(e); st.sink = st.sink === undefined || dt > .3 ? k : st.sink + (k - st.sink) * Math.min(1, dt * 6); } bike.root.position.set(P.x, P.y - st.sink, P.z); bike.root.rotation.set(-Math.atan(P.slope), P.head - st.rel, 0); bike.tilt.rotation.z = st.mode === 'photo' ? .1 : st.lean; bike.front.rotation.y = st.mode === 'photo' ? .35 : -st.fork; bike.w1.rotation.x += st.v * dt / .26; bike.w2.rotation.x += st.v * dt / .26;
   if (!calm) bike.tilt.position.y = Math.sin(st.time * 21) * Math.min(.006, st.v * .0006) + (st.rub || 0) * Math.sin(st.time * 47) * .02;
 }
 function camera(dt) {
