@@ -68,30 +68,30 @@ export function itemAt(name, kind, R, last) { // what a place with this name sel
   const L = []; for (const i of LIST) if (i.at === (kind === 'cafe' ? 'c' : 'f') && i.name !== last) for (let k = 0; k < i.often; k++) L.push(i); return one(L, R);
 }
 
-// ---- who waits for it: [English, Thai, the ways they can look (see FOLK in locals.js)]
-const WHO = (s, look) => s.map(([name, th]) => ({ name, th, look }));
-const GIRLS = [['Nok', 'นก'], ['Ploy', 'พลอย'], ['Fah', 'ฟ้า'], ['Mint', 'มิ้นท์'], ['Aom', 'ออม'], ['Fon', 'ฝน'], ['Kaew', 'แก้ว'], ['Nan', 'แนน'], ['Joy', 'จอย'], ['Ning', 'หนิง']], BOYS = [['Bank', 'แบงค์'], ['Ton', 'ต้น'], ['Arm', 'อาร์ม'], ['Boy', 'บอย'], ['Golf', 'กอล์ฟ'], ['Lek', 'เล็ก'], ['Kham', 'คำ']];
-const HOME = [...WHO(GIRLS, ['girl', 'boss', 'neighbour']), ...WHO(BOYS, ['boy', 'office', 'dad']), ...WHO([['Auntie Malee', 'ป้ามาลี'], ['Auntie Daeng', 'ป้าแดง'], ['Grandma Bua', 'ยายบัว']], ['aunt']), ...WHO([['Uncle Somchai', 'ลุงสมชาย'], ['Uncle Kham', 'ลุงคำ'], ['Grandpa Noi', 'ตาน้อย']], ['uncle'])];
-const FAR = [...WHO([['Emma', 'เอ็มมา'], ['Ana', 'อานา'], ['Yuki', 'ยูกิ'], ['Mei', 'เหม่ย']], ['visitor']), ...WHO([['Lucas', 'ลูคัส'], ['Dave', 'เดฟ'], ['Marco', 'มาร์โก']], ['guest'])];
-const SCHOOL = [...WHO(GIRLS, ['girl']), ...WHO(BOYS, ['boy']), ...WHO([['Teacher Pim', 'ครูพิม']], ['boss']), ...WHO([['Teacher Somchai', 'ครูสมชาย']], ['office'])], HEALTH = [...WHO([['Nurse Fon', 'พยาบาลฝน'], ['Nurse Kaew', 'พยาบาลแก้ว']], ['nurse']), ...WHO([['Doctor Arm', 'หมออาร์ม']], ['doctor'])], WORK = [...WHO([['Khun Somchai', 'คุณสมชาย'], ['Khun Golf', 'คุณกอล์ฟ']], ['office']), ...WHO([['Khun Ploy', 'คุณพลอย'], ['Khun Pim', 'คุณพิม']], ['boss'])];
+// ---- who waits for it: everybody goes by a short Thai nickname, in English letters in both languages. [names, the ways they can look (see FOLK in locals.js)]
+const WHO = (names, look) => names.split(' ').map(name => ({ name, th: name, look }));
+const ANY = 'Gene Namtan Safe Bow', MORE = 'Milk Boss Ice New Best First Earth Film Bee Oat Sun Nine Win Cake Tee', GIRLS = 'Ploy Fah Mint Aom Fon Nan Ning Joy Pim Fern Gift Mook Kwan', BOYS = 'Bank Ton Arm Golf Benz Tar Fluke Mark Top Max';
+const young = (girl, boy) => [...WHO(ANY + ' ' + ANY + ' ' + MORE, [...girl, ...boy]), ...WHO(GIRLS, girl), ...WHO(BOYS, boy)]; // the first four come up twice as often
+const HOME = [...young(['girl', 'boss', 'neighbour'], ['boy', 'office', 'dad']), ...WHO('Lek Noi Daeng Kaew Toom Maew', ['aunt']), ...WHO('Lek Noi Daeng Chai Pong Kham', ['uncle'])];
+const FAR = young(['visitor'], ['guest']), SCHOOL = young(['girl', 'boss'], ['boy', 'office']), HEALTH = young(['nurse'], ['doctor']), WORK = young(['boss'], ['office']);
 export const customer = (kind, R) => one({ hotel: R() < .75 ? FAR : WORK, school: SCHOOL, health: HEALTH, gov: WORK, temple: R() < .5 ? FAR : HOME, sight: R() < .5 ? FAR : HOME, travel: FAR, mall: WORK, shop: WORK }[kind] || HOME, R);
 export const giver = (kind, R) => kind === 'cafe' ? 'barista' : kind === 'shop' ? 'seller' : R() < .5 ? 'cook' : 'cook2';
 
 // ---- longer rides between places everybody in Chiang Mai knows: ids of the famous places in sights.js
 export const SPECIAL = [
-  { name: 'Mountain strawberries', th: 'สตรอว์เบอร์รีจากดอย', sort: 'fresh', from: 'doipui', to: 'warorot', by: 'aunt', who: ['Auntie Malee', 'ป้ามาลี', 'aunt'] },
-  { name: 'Coffee beans from the hill farm', th: 'เมล็ดกาแฟจากไร่บนดอย', sort: 'thing', from: 'doipui', to: 'mall', by: 'seller', who: ['Fah', 'ฟ้า', 'barista'] },
-  { name: 'Sai ua for the whole family', th: 'ไส้อั่วไปฝากทั้งบ้าน', sort: 'hot', from: 'warorot', to: 'airport', by: 'cook2', who: ['Bank', 'แบงค์', 'boy'], note: 'The plane leaves soon!' },
-  { name: 'Handmade silver bowl', th: 'ขันเงินทำมือ', sort: 'thing', from: 'silver', to: 'gate', by: 'uncle', who: ['Emma', 'เอ็มมา', 'visitor'] },
-  { name: 'Marigold garlands', th: 'พวงมาลัยดาวเรือง', sort: 'fresh', from: 'warorot', to: 'srivichai', by: 'aunt', who: ['Auntie Daeng', 'ป้าแดง', 'aunt'] },
-  { name: 'Lanna paper lanterns', th: 'โคมล้านนา', sort: 'thing', from: 'warorot', to: 'kings', by: 'seller', who: ['Teacher Pim', 'ครูพิม', 'boss'] },
-  { name: 'Forgotten exam notes', th: 'ชีตสอบที่ลืมไว้', sort: 'thing', from: 'uni', to: 'maejo', by: 'girl', who: ['Ton', 'ต้น', 'boy'], note: 'The exam starts soon!' },
-  { name: 'Picnic for two', th: 'ชุดปิกนิกสำหรับสองคน', sort: 'fresh', from: 'jingjai', to: 'taotao', by: 'cook', who: ['Mint', 'มิ้นท์', 'girl'] },
-  { name: 'Khao soi for the night train', th: 'ข้าวซอยไปกินบนรถไฟ', sort: 'hot', from: 'market', to: 'station', by: 'cook2', who: ['Dave', 'เดฟ', 'guest'] },
-  { name: 'Bananas for the elephants', th: 'กล้วยให้ช้าง', sort: 'fresh', from: 'jingjai', to: 'zoo', by: 'aunt', who: ['Boy', 'บอย', 'dad'] },
-  { name: 'Eight life jackets', th: 'เสื้อชูชีพแปดตัว', sort: 'thing', from: 'festival', to: 'canyon', by: 'seller', who: ['Golf', 'กอล์ฟ', 'dad'] },
-  { name: 'Wedding flowers', th: 'ดอกไม้งานแต่ง', sort: 'fresh', from: 'warorot', to: 'rajapruek', by: 'aunt', who: ['Ploy', 'พลอย', 'boss'], note: 'Everybody is waiting!' },
-  { name: 'Warm soup for the ranger', th: 'ซุปร้อนๆ ให้เจ้าหน้าที่อุทยาน', sort: 'hot', from: 'uni', to: 'view2', by: 'cook', who: ['Uncle Kham', 'ลุงคำ', 'uncle'] },
+  { name: 'Mountain strawberries', th: 'สตรอว์เบอร์รีจากดอย', sort: 'fresh', from: 'doipui', to: 'warorot', by: 'aunt', who: ['Daeng', 'aunt'] },
+  { name: 'Coffee beans from the hill farm', th: 'เมล็ดกาแฟจากไร่บนดอย', sort: 'thing', from: 'doipui', to: 'mall', by: 'seller', who: ['Milk', 'barista'] },
+  { name: 'Family box of sai ua', th: 'ไส้อั่วกล่องใหญ่', sort: 'hot', from: 'warorot', to: 'airport', by: 'cook2', who: ['Bank', 'boy'], note: 'The plane leaves soon!' },
+  { name: 'Handmade silver bowl', th: 'ขันเงินทำมือ', sort: 'thing', from: 'silver', to: 'gate', by: 'uncle', who: ['Bow', 'visitor', 'guest'] },
+  { name: 'Marigold garlands', th: 'พวงมาลัยดาวเรือง', sort: 'fresh', from: 'warorot', to: 'srivichai', by: 'aunt', who: ['Noi', 'aunt'] },
+  { name: 'Lanna paper lanterns', th: 'โคมล้านนา', sort: 'thing', from: 'warorot', to: 'kings', by: 'seller', who: ['Namtan', 'boss', 'office'] },
+  { name: 'Forgotten exam notes', th: 'ชีตสอบที่ลืมไว้', sort: 'thing', from: 'uni', to: 'maejo', by: 'girl', who: ['Gene', 'girl', 'boy'], note: 'The exam starts soon!' },
+  { name: 'Picnic basket', th: 'ตะกร้าปิกนิก', sort: 'fresh', from: 'jingjai', to: 'taotao', by: 'cook', who: ['Safe', 'neighbour', 'boy'] },
+  { name: 'Night train khao soi', th: 'ข้าวซอยไปกินบนรถไฟ', sort: 'hot', from: 'market', to: 'station', by: 'cook2', who: ['Boss', 'guest'] },
+  { name: 'Elephant snacks', th: 'กล้วยเลี้ยงช้าง', sort: 'fresh', from: 'jingjai', to: 'zoo', by: 'aunt', who: ['Golf', 'dad'] },
+  { name: 'Eight life jackets', th: 'เสื้อชูชีพแปดตัว', sort: 'thing', from: 'festival', to: 'canyon', by: 'seller', who: ['Benz', 'dad'] },
+  { name: 'Wedding flowers', th: 'ดอกไม้งานแต่ง', sort: 'fresh', from: 'warorot', to: 'rajapruek', by: 'aunt', who: ['Ploy', 'boss'], note: 'Everybody is waiting!' },
+  { name: 'Flask of hot soup', th: 'ซุปร้อนหนึ่งกระติก', sort: 'hot', from: 'uni', to: 'view2', by: 'cook', who: ['Chai', 'uncle'] },
 ];
 teach(Object.fromEntries(SPECIAL.map(i => [i.name, i.th])));
 

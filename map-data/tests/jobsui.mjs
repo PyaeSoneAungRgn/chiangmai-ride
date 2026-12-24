@@ -6,7 +6,7 @@ export default async ({ p, run, shot }) => {
   await run(() => { const R = __ride; go(1); let o; for (let i = 0; i < 9 && !o; i++) o = R.jobs.make('quick'); o.t = 15; R.jobs.offer = o; R.jobs.show(); go(.3); }); await pic('offer'); console.log('offer:', await run(() => txt('offer') + ' | ' + over()));
   await run(() => { const b = document.getElementById('offerYes'); b.click(); go(.6); }); await pic('taken'); console.log('taken:', await run(() => txt('nav') + ' | ' + txt('toast') + ' | ' + over()));
   await run(() => { const R = __ride, J = R.jobs; document.getElementById('jobsBtn').click(); }); await pic('panel-now'); console.log('panel with a job:', await run(() => [__ride.st.mode, txt('jobsBody')].join(' ')));
-  await run(() => { [...document.querySelectorAll('#jobsBody button')][0].click(); go(.4); }); console.log('kept going:', await run(() => [__ride.st.mode, !!__ride.jobs.job].join(' ')));
+  await run(() => { [...document.querySelectorAll('#jobsBody button:not(.spend)')][0].click(); go(.4); }); console.log('kept going:', await run(() => [__ride.st.mode, !!__ride.jobs.job].join(' ')));
   await run(() => { const R = __ride, J = R.jobs; J.job.leg = 'drop'; J.job.heat = .62; J.goal(); go(.5); }); await pic('drop'); console.log('on the way:', await run(() => txt('nav') + ' | ' + over()));
   await run(() => { const R = __ride, J = R.jobs; J.shake(70); go(.2); }); await pic('oops');
   await run(() => { document.getElementById('navEnd').click(); go(.2); }); await pic('sure'); console.log('end once:', await run(() => [txt('navEnd'), !!__ride.jobs.job].join(' | ')));

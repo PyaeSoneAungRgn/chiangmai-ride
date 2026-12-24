@@ -1,25 +1,25 @@
 // Vehicles that somebody can drive: the same shapes as in traffic, in a few pieces, so that wheels turn, springs give, a door opens and the player sits in them.
 // Only how they look and move. How they drive is decided in main.js.
 import * as THREE from 'three';
-import { Build, scooterBody, scooterFront, wheel, songthaew, car, tuktuk, scooterTraffic, axle, roadWheel, HINGE, FORK } from './models.js';
+import { Build, songthaew, car, tuktuk, axle, roadWheel, HINGE, FORK } from './models.js';
+import { BIKES, HEAD, bikeBody, bikeFork, bikeWheel, bikeRider, bikeStill, bikeFar } from './bikes.js';
 import { teach } from './lang.js';
 import { PLAIN } from './look.js';
-teach({ 'Your scooter': 'สกู๊ตเตอร์ของคุณ' });
+teach({ 'Your bike': 'รถของคุณ' });
 const PAINT = { 1: ['#2f6fb0', '#e8e3d8'], 2: ['#c8322b', '#f2c14e'], 5: ['#f0a92b', '#3d6ea8'], 3: ['#c9ced2'], 6: ['#7f8a94'] };
-export const far = k => k === OWN || !RIDES[k].two ? null : b => distant(b, PAINT[k][0], { ...PLAIN, shirt: PAINT[k][1], hatCol: '#e8e3d8', bag: 0 }); // the scooters in traffic
-export const OWN = 7, build = [b => songthaew(b), b => scooterTraffic(b, ...PAINT[1]), b => scooterTraffic(b, ...PAINT[2]), b => car(b, ...PAINT[3]), b => tuktuk(b), b => scooterTraffic(b, ...PAINT[5]), b => car(b, ...PAINT[6])]; // by kind: the whole vehicle with its driver, for traffic
+const RIDER = k => ({ ...PLAIN, shirt: PAINT[k][1], hatCol: '#e8e3d8', hat: k === 1 ? 1 : k === 2 ? 0 : 2, bag: 0 }), moped = k => b => { bikeStill(b, 0, PAINT[k][0]); bikeRider(b, 0, RIDER(k), !b.fine); }; // the scooters in traffic
+export const far = k => k === OWN || !RIDES[k].two ? null : b => distant(b, 0, PAINT[k][0], RIDER(k));
+export const OWN = 7, build = [b => songthaew(b), moped(1), moped(2), b => car(b, ...PAINT[3]), b => tuktuk(b), moped(5), b => car(b, ...PAINT[6])]; // by kind: the whole vehicle with its driver, for traffic
 // ---- from far away: a handful of plain blocks in the right colours. A scooter then takes about 200 triangles instead of 9,700
 export const pack = L => L.bag === 1 ? '#8a5a35' : L.bag === 2 ? '#23242a' : L.second;
 const BALL = new THREE.IcosahedronGeometry(1, 1);
 export function sitter(b, L) { b.box(L.trousers, 0, .7, .02, .4, .24, .5); b.box(L.shirt, 0, .88, -.2, .44, .56, .3); if (L.bag) b.box(pack(L), 0, .95, -.44, .32, .46, .22); b.box(L.shirt, 0, 1.08, .12, .62, .12, .5); b.add(BALL, L.hatCol, 0, 1.6, -.13, .18, .18, .19); } // somebody sitting, seen from further off
-export function distant(b, col, L) { // a scooter with its rider
-  b.box('#1c1d20', 0, .01, .78, .12, .5, .5); b.box('#1c1d20', 0, .01, -.58, .12, .5, .5); b.box(col, 0, .35, -.42, .38, .42, .95); b.box(col, 0, .29, .56, .4, .66, .16); b.box('#2a2c33', 0, .23, .1, .34, .1, 1); b.box('#ff3b2e', 0, .63, -.9, .14, .1, .04); sitter(b, L);
-}
+export const distant = (b, n, col, L) => bikeFar(b, n, col, b => sitter(b, L)); // a motorbike (n: its number in bikes.js) with its rider
 // By kind. len, wide: half the length and width, for collisions. seat: the hips of who sits in it. stand: where one stands to get in (x: plus is left). either: one can get on from both sides.
 const TWO = { name: 'Scooter', two: true, len: .98, wide: .32, tall: 1.78, engine: 'scooter', seat: { x: 0, y: .92, z: -.2 }, stand: { x: .62, z: -.1 }, either: true }, FOUR = { name: 'Car', two: false, len: 2.13, wide: .88, tall: 1.5, engine: 'car', seat: { x: -.36, y: .62, z: -.05 }, stand: { x: -1.32, z: -.12 }, either: false };
 export const RIDES = [
   { name: 'Songthaew', two: false, len: 2.72, wide: .92, tall: 2.46, engine: 'diesel', seat: { x: -.38, y: .98, z: .74 }, stand: { x: -1.34, z: .5 }, either: false }, TWO, TWO, FOUR,
-  { name: 'Tuk-tuk', two: false, len: 1.5, wide: .73, tall: 2.06, engine: 'tuktuk', seat: { x: 0, y: .92, z: .08 }, stand: { x: .98, z: .3 }, either: true }, TWO, FOUR, { ...TWO, name: 'Your scooter' },
+  { name: 'Tuk-tuk', two: false, len: 1.5, wide: .73, tall: 2.06, engine: 'tuktuk', seat: { x: 0, y: .92, z: .08 }, stand: { x: .98, z: .3 }, either: true }, TWO, FOUR, { ...TWO, name: 'Your bike' },
 ];
 // Springs and wheels. shade: the dark patch below, as in traffic. roll, dip: how far the body leans for each m/s2 to the side, forwards or back; k, c: how stiff the springs are and how soon they settle; front, back: [x, z] of the wheels, r, w: their size.
 const FRAME = {
@@ -27,7 +27,8 @@ const FRAME = {
 }; FRAME[6] = FRAME[3]; FRAME[7] = { shade: [.62, 2] }; FRAME[1] = FRAME[2] = FRAME[5] = { shade: [.95, 2.3] };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, axis = new THREE.Vector3(), foot = new THREE.Vector3(), TIP = 4.2; // TIP: sideways m/s2 at which the tuk-tuk lifts a wheel
 const made = new Map(), shape = (key, f) => { if (!made.has(key)) { const b = new Build(true); f(b); made.set(key, b.geo()); } return made.get(key); }; // vehicles of one kind share their shapes
-const people = new Map(), sitting = (three, look) => { const key = three + JSON.stringify(look); let p = people.get(key); if (!p) { const b = new Build(true); if (three) tuktuk(b, 'driver', look); else scooterBody(b, '#fff', { part: 'rider', look }); people.set(key, p = { key, geo: b.geo(), n: 0 }); } p.n++; return p; }, left = p => { if (p && !--p.n) { p.geo.dispose(); people.delete(p.key); } }; // the player on a seat: made once for each look
+const mine = new Map(), share = (key, f) => { let p = mine.get(key); if (!p) { const b = new Build(true); f(b); mine.set(key, p = { key, geo: b.geo(), n: 0 }); } p.n++; return p; }, left = p => { if (p && !--p.n) { p.geo.dispose(); mine.delete(p.key); } }; // what the player chose: made once for each look, and gone when nothing uses it any more
+const sitting = (three, look, n = 0) => share([three, n, JSON.stringify(look)].join(), b => three ? tuktuk(b, 'driver', look) : bikeRider(b, n, look));
 
 function melt(root) { // everything visible below root as one shape, the way it stands now
   root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), M = new THREE.Matrix4(), out = { position: [], normal: [], color: [], uv: [] }; root.traverseVisible(m => { if (!m.isMesh || m.userData.under) return; const g = m.geometry.clone().applyMatrix4(M.multiplyMatrices(inv, m.matrixWorld)); for (const n in out) out[n].push(g.attributes[n].array); g.dispose(); });
@@ -39,8 +40,9 @@ class Ride { // besides what crash.js uses: seat and stand, in its own frame (x:
     const K = RIDES[kind]; Object.assign(this, K, { seat: { ...K.seat }, stand: { ...K.stand }, kind, o, look: o.look, x: 0, y: 0, z: 0, h: 0, smoke: 0, air: 0, prop: 0, time: Math.random() * 9 }); this.f = FRAME[kind]; this.q = { roll: 0, vr: 0, dip: 0, vd: 0, up: 0, vu: 0, lift: 0, vl: 0 };
     const root = this.root = new THREE.Group(), all = this.all = new THREE.Group(), tilt = this.tilt = new THREE.Group(), front = this.front = new THREE.Group(); root.rotation.order = 'YXZ'; const piece = (geo, to) => { const m = new THREE.Mesh(geo, o.mat); m.castShadow = true; to.add(m); return m; };
     if (this.two) { // the same pieces as crash.js expects: tilt, front, w1, w2, rider
-      const col = kind === OWN ? o.look.scooter : PAINT[kind][0], id = 'scooter' + col; piece(shape(id, b => scooterBody(b, col, { part: 'scooter' })), tilt); this.who = sitting(false, o.look); this.rider = piece(this.who.geo, tilt);
-      front.position.set(0, 0, .55); piece(shape(id + 'front', b => scooterFront(b, col)), front).position.z = -.55; const roll = () => kind === OWN ? shape('wheel', b => wheel(b)) : shape('taken', b => roadWheel(b, 2, .26, .13)); this.w1 = piece(roll(), front); this.w1.position.set(0, .26, .23); this.w2 = piece(roll(), tilt); this.w2.position.set(0, .26, -.58); tilt.add(front); all.add(tilt);
+      const n = this.model = kind === OWN ? o.look.bike : 0, B = this.make = BIKES[n], col = kind === OWN ? o.look.scooter : PAINT[kind][0], id = 'bike' + n + col; if (kind === OWN) { this.len = B.len; this.wide = B.wide; this.engine = B.engine; if (B.sit) this.seat = { x: 0, y: B.sit.hip[0], z: B.sit.hip[1] }; }
+      const hull = share(id, b => bikeBody(b, n, col)), turns = share(id + 'fork', b => bikeFork(b, n, col)); this.uses = [hull, turns]; piece(hull.geo, tilt); this.who = sitting(false, o.look, n); this.rider = piece(this.who.geo, tilt); front.position.set(0, 0, HEAD); piece(turns.geo, front).position.z = -HEAD;
+      this.w1 = piece(shape('wheel' + n, b => bikeWheel(b, n, 0)), front); this.w1.position.set(0, B.front.r, B.front.z - HEAD); this.w2 = piece(shape('back' + n, b => bikeWheel(b, n, 1)), tilt); this.w2.position.set(0, B.back.r, B.back.z); tilt.add(front); all.add(tilt);
       this.leg = piece(shape('stand', b => b.bar('#8d939c', [.08, .3, -.12], [.26, .035, -.02], .013)), tilt); this.leg.visible = false;
     } else {
       const { front: [fx, fz], back: [bx, bz], r, w } = this.f, make = [songthaew, 0, 0, car, tuktuk, 0, car][kind], col = PAINT[kind]?.[0], part = p => shape(kind + p, b => make === car ? car(b, col, p) : make(b, p)); this.shell = piece(part(kind === 4 ? 'body' : 'shut'), tilt); this.w2 = piece(shape(kind + 'back', b => axle(b, bx, r, w)), all); this.w2.position.set(0, r, bz);
@@ -54,7 +56,7 @@ class Ride { // besides what crash.js uses: seat and stand, in its own frame (x:
   }
   place(x, y, z, h, pitch = 0) { this.x = x; this.y = y; this.z = z; this.h = h; this.root.position.set(x, y, z); this.root.rotation.set(pitch, h, 0); } // pitch: minus is uphill
   move(dt, { v = 0, steer = 0, lean = 0, side = 0, push = 0 } = {}) { // steer, lean, side: plus is to the right
-    this.parked = false; this.wake(); const turn = v * dt / (this.two ? .26 : this.f.r); this.prop *= Math.exp(-9 * dt); this.w1.rotation.x += turn; this.w2.rotation.x += turn; if (this.leg && this.prop < .5) this.leg.visible = false; if (this.two) { this.tilt.rotation.z = lean - .13 * this.prop; this.front.rotation.y = .38 * this.prop - steer; return; } // up from its stand
+    this.parked = false; this.wake(); const turn = v * dt / (this.two ? this.make.front.r : this.f.r); this.prop *= Math.exp(-9 * dt); this.w1.rotation.x += turn; this.w2.rotation.x += this.two ? v * dt / this.make.back.r : turn; if (this.leg && this.prop < .5) this.leg.visible = false; if (this.two) { this.tilt.rotation.z = lean - .13 * this.prop; this.front.rotation.y = .38 * this.prop - steer; return; } // up from its stand
     const { f, q, o } = this, soft = o.calm ? .5 : 1; dt = Math.min(dt, .05); this.time += dt; const spring = (p, s, to, k, c) => { for (let i = 0; i < 2; i++) { q[s] += ((to - q[p]) * k - q[s] * c) * dt / 2; q[p] += q[s] * dt / 2; } }; spring('roll', 'vr', clamp(-side * f.roll, -.13, .13) * soft, f.k, f.c); spring('dip', 'vd', clamp(-push * f.dip, -.035, .058) * soft, f.k, f.c); spring('up', 'vu', 0, f.k * 1.6, f.c * 1.2);
     this.tilt.rotation.set(q.dip, 0, q.roll); this.tilt.position.y = q.up + (o.calm ? 0 : Math.sin(this.time * 27) * f.shake * (Math.abs(v) < 2 ? 1 : .5));
     if (this.fronts) for (const m of this.fronts) m.rotation.set(m.rotation.x + turn, -steer, 0); else this.front.rotation.y = -steer; if (this.kind === 4) this.tip(dt, side);
@@ -68,13 +70,13 @@ class Ride { // besides what crash.js uses: seat and stand, in its own frame (x:
     const on = k > .001 && !!this.open; if (on) { this.wake(); if (!this.leaf) this.open(); } if (!this.leaf) return; this.shell.visible = !on; this.hull.visible = this.leaf.visible = on; this.leaf.rotation.y = on ? Math.min(1, k) * 1.12 : 0; if (!on && this.parked) this.melt();
   }
   sit(on) { if (on) this.wake(); this.rider.visible = !!on; }
-  dress(look) { this.look = look; if (!this.who) return; left(this.who); this.who = sitting(!this.two, look); this.rider.geometry = this.who.geo; }
+  dress(look) { this.look = look; if (!this.who) return; left(this.who); this.who = sitting(!this.two, look, this.model); this.rider.geometry = this.who.geo; }
   rest() { // parked: on its stand, and in one piece until it is needed again
     if (this.parked) return; this.parked = true; this.wake(); this.sit(false); const q = this.q; if (this.two) { this.prop = 1; this.tilt.rotation.z = -.13; this.tilt.position.y = 0; this.front.rotation.y = .38; this.leg.visible = true; } else { for (const n in q) q[n] = 0; this.air = 0; this.tilt.rotation.set(0, 0, 0); this.tilt.position.y = 0; this.all.position.set(0, 0, 0); this.all.quaternion.identity(); }
     if (!this.leaf?.visible) this.melt(); // with its door open it waits until that is closed
   }
   melt() { if (this.still) return; this.still = new THREE.Mesh(melt(this.root), this.o.mat); this.still.castShadow = true; this.all.visible = false; this.root.add(this.still); }
   wake() { if (!this.still) return; this.still.geometry.dispose(); this.root.remove(this.still); this.still = null; this.all.visible = true; }
-  gone() { this.wake(); this.root.parent?.remove(this.root); left(this.who); this.who = null; } // the shapes stay for the next one of its kind
+  gone() { this.wake(); this.root.parent?.remove(this.root); left(this.who); this.uses?.forEach(left); this.who = this.uses = null; } // the shapes stay for the next one of its kind
 }
 export const makeRide = (kind, o) => new Ride(kind, o);

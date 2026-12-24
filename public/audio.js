@@ -5,6 +5,12 @@ const ENGINES = {
   car: { a: 'triangle', b: 'sawtooth', wind: .6, gears: [6, 12, 20, 30, 99], at: (v, g, r) => [50 + r * 50 + g * 4, 1.5, 190 + r * 190 + g * 90, .024 + Math.min(.014, v * .0014) + r * .006 + g * .01] },
   tuktuk: { a: 'square', b: 'sawtooth', beat: [.85, 1500], at: (v, g) => [76 + v * 4.6 + g * 9, 1.49, 420 + v * 22 + g * 160, .03 + v * .0007 + g * .009, 12 + v * 1.35 + g * 4, .016 + g * .005] },
   diesel: { a: 'sawtooth', b: 'triangle', wind: .7, beat: [.5, 2100], gears: [4.5, 9, 15, 23, 99], at: (v, g, r) => [36 + r * 27 + g * 3, 2.02, 210 + r * 130 + g * 90, .033 + Math.min(.012, v * .0012) + r * .006 + g * .01, 9 + r * 11 + g * 2, .02 + r * .008 + g * .006] },
+  // the player's own motorbikes: a light four-stroke, a big scooter, a thumping single, a deep twin and a screaming four
+  cub: { a: 'triangle', b: 'sawtooth', beat: [.5, 1900], gears: [5.5, 11, 18, 99], at: (v, g, r) => [54 + r * 40 + g * 5, 2.01, 220 + r * 150 + g * 100, .027 + r * .008 + g * .01, 10 + r * 15 + g * 3, .007 + g * .004] },
+  big: { a: 'sawtooth', b: 'triangle', at: (v, g) => [38 + v * 2.7 + g * 6, 2, 180 + v * 11 + g * 120, .031 + v * .001 + g * .015] },
+  single: { a: 'sawtooth', b: 'triangle', beat: [.66, 1300], gears: [6, 12, 19, 28, 99], at: (v, g, r) => [41 + r * 42 + g * 5, 2.02, 240 + r * 190 + g * 130, .031 + r * .01 + g * .012, 8 + r * 15 + g * 3, .012 + r * .005 + g * .005] },
+  twin: { a: 'sawtooth', b: 'triangle', beat: [.42, 900], gears: [7, 13, 21, 30, 99], at: (v, g, r) => [35 + r * 31 + g * 4, 1.5, 210 + r * 150 + g * 120, .036 + r * .01 + g * .013, 11 + r * 18 + g * 3, .009 + g * .005] },
+  four: { a: 'sawtooth', b: 'square', gears: [9, 16, 24, 33, 99], at: (v, g, r) => [72 + r * 112 + g * 9, 2, 290 + r * 470 + g * 190, .019 + r * .009 + g * .011] },
   off: { at: () => [44, 2, 120, 0, 9, 0] },
 };
 const VOICES = [[128, .56, .94, .36], [168, .46, 1, .42], [205, .42, 1.05, .32], [262, .44, 1.16, .33], [318, .38, 1.22, .4], [410, .34, 1.36, .36]]; // pitch, length, size of the mouth, loudness

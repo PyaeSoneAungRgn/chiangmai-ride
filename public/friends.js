@@ -1,7 +1,8 @@
 // Riding together: a room on the website's own server (src/index.js in the repository) passes everyone's position on.
 // Here: the connection, the friends with their names, on their scooter, on foot or in the vehicle they took, and where they are for the maps. Everybody keeps their own traffic.
 import * as THREE from 'three';
-import { Build, scooterBody, scooterFront, wheel, tuktuk, axle, roadWheel, FORK } from './models.js';
+import { Build, tuktuk, axle, roadWheel, FORK } from './models.js';
+import { BIKES, bikeBody, bikeFork, bikeWheel, bikeRider, bikeStill } from './bikes.js';
 import { Figure, HIP } from './figure.js';
 import { RIDES, build, distant, sitter, pack } from './rides.js';
 import { against } from './crash.js';
@@ -82,7 +83,7 @@ export class Friends {
       level(11, () => { F.fig = new Figure(this.mat).dress(L); for (const m of [...F.fig.arm, ...F.fig.fore]) m.castShadow = false; /* thin shadows that cost as much as the big ones */ return F.fig.root; }, 26); /* a figure takes nine draw calls, so only the nearest three are shown this way from afar */
       level(420, () => { F.walk = STEPS.map(w => { const b = new Build(); stroller(b, L, w); return b.geo(); }); return F.far = mesh(F.walk[2]); });
     } else if (RIDES[k].two) {
-      const col = k === OWN ? f.color : PAINT[k] || f.color, all = b => { scooterBody(b, col, { look: L }); scooterFront(b, col); for (const z of [.78, -.58]) { b.at(0, .26, z); wheel(b); } }; level(12, () => solid(true, all)); level(24, () => solid(false, all, true)); level(700, () => solid(false, b => distant(b, col, L)));
+      const n = k === OWN ? L.bike : 0, col = k === OWN ? f.color : PAINT[k] || f.color, all = b => { bikeStill(b, n, col); bikeRider(b, n, L, !b.fine); }; level(12, () => solid(true, all)); level(24, () => solid(false, all, true)); level(700, () => solid(false, b => distant(b, n, col, L)));
     } else {
       const S = this.shape(k), seat = (m, fine) => { if (k !== TUK) return m; const o = new THREE.Group(); o.add(m, solid(fine, b => { if (fine) tuktuk(b, 'driver', L); else { b.at(0, 0, .28); sitter(b, L); } })); return o; }; /* in the open tuk-tuk one sees who drives */ level(28, () => seat(mesh(S.near ||= S.make(true), 1), true)); level(700, () => seat(mesh(S.far ||= S.make(false)), false)); if (S.under) { F.under = S.under.clone(); group.add(F.under); }
     } return F;
@@ -110,8 +111,8 @@ export class Friends {
   topple(f, w) { // the friend's scooter in parts and a jointed rider, made the first time they fall close by. On foot they fall without the scooter
     const foot = f.what === FOOT, p = f.S.findLast(q => q.s !== 1) || f.S.at(-1), how = f.how || { nx: -Math.sin(w.h), nz: -Math.cos(w.h), vn: p.v * .7, vx: 0, vz: 0 }, told = !!f.how; let T = f.toy; f.how = null;
     if (T?.kind !== f.what) {
-      if (T) { this.scene.remove(T.root); bin(T.root); } const part = make => { const b = new Build(true); make(b); const o = new THREE.Mesh(b.geo(), this.mat); o.castShadow = true; return o; }, root = new THREE.Group(), tilt = new THREE.Group(), col = f.what === OWN ? f.color : PAINT[f.what] || f.color, w1 = foot ? new THREE.Group() : part(b => wheel(b)), w2 = foot ? new THREE.Group() : part(b => wheel(b)); w1.position.set(0, .26, .78); w2.position.set(0, .26, -.58);
-      if (!foot) tilt.add(part(b => scooterBody(b, col, { part: 'scooter' })), part(b => scooterFront(b, col)), w1, w2); root.add(tilt); root.rotation.order = 'YXZ'; this.scene.add(root); const crash = T?.crash || this.tumble(b => f.toy.kind === FOOT ? { x: crash.r.x, y: crash.r.y, z: crash.r.z, yaw: crash.r.yaw } : { x: b.x, y: b.y, z: b.z, yaw: f.h }, () => Math.max(0, 1 - f.far / 60)); if (!T) crash.dress(f.look); T = f.toy = { kind: f.what, root, tilt, w1, w2, rider: new THREE.Group(), crash };
+      if (T) { this.scene.remove(T.root); bin(T.root); } const part = make => { const b = new Build(true); make(b); const o = new THREE.Mesh(b.geo(), this.mat); o.castShadow = true; return o; }, root = new THREE.Group(), tilt = new THREE.Group(), n = f.what === OWN ? f.look.bike : 0, B = BIKES[n], col = f.what === OWN ? f.color : PAINT[f.what] || f.color, w1 = foot ? new THREE.Group() : part(b => bikeWheel(b, n, 0)), w2 = foot ? new THREE.Group() : part(b => bikeWheel(b, n, 1)); w1.position.set(0, B.front.r, B.front.z); w2.position.set(0, B.back.r, B.back.z);
+      if (!foot) tilt.add(part(b => bikeBody(b, n, col)), part(b => bikeFork(b, n, col)), w1, w2); root.add(tilt); root.rotation.order = 'YXZ'; this.scene.add(root); const crash = T?.crash || this.tumble(b => f.toy.kind === FOOT ? { x: crash.r.x, y: crash.r.y, z: crash.r.z, yaw: crash.r.yaw } : { x: b.x, y: b.y, z: b.z, yaw: f.h }, () => Math.max(0, 1 - f.far / 60)); if (!T) crash.dress(f.look); T = f.toy = { kind: f.what, root, tilt, w1, w2, rider: new THREE.Group(), crash };
     }
     const c = T.crash; T.tilt.rotation.z = w.lean; c.start({ bike: T, x: w.x, y: w.y, z: w.z, h: w.h, v: p.v, kind: foot ? 'bank' : 'friend', big: false, ...how });
     if (foot) { // knocked along the way the other one was going, or on the way they were running themselves

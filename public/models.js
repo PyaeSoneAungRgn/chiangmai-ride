@@ -1,6 +1,6 @@
 // Low-poly building kit: everything static is written into plain vertex arrays.
 import * as THREE from 'three';
-import { helmet, bag, PLAIN } from './look.js';
+import { helmet, bag } from './look.js';
 
 const cache = new Map();
 export function rgb(c) {
@@ -334,28 +334,17 @@ export function tuktuk(b, part, L) { // part: 'body' without what turns and with
     const o = whole ? [0, FORK.y, FORK.z] : [0, 0, 0], at = (x, y, z) => [o[0] + x, o[1] + y, o[2] + z]; for (const s of [-1, 1]) { rod(at(s * .12, 0, 0), at(s * .1, .4, -.17), .024); if (!far) { rod(at(s * .24, .77, -.4), at(s * .3, .97, -.38), .011); b.ball('#8fb3c4', ...at(s * .31, .99, -.38), .07, .05, .02); } b.bar(BLACK, at(s * .2, .77, -.4), at(s * .33, .77, -.42), .026); }
     rod(at(0, .4, -.17), at(0, .77, -.37), .03, BLACK); rod(at(-.24, .77, -.4), at(.24, .77, -.4), .018); if (!far) b.add(guard(), U, ...at(0, 0, 0));
   }
-  if (whole || part === 'driver') { const was = b.base.clone(); b.at(0, 0, .28); if (L) { const n = b.p.length; scooterBody(b, U, { part: 'rider', look: L }); for (let i = n + 1; i < b.p.length; i += 3) if (b.p[i] > 1.83) b.p[i] = 1.83 + (b.p[i] - 1.83) * .3; /* long ears fold under the roof */ } else { seated(b, { skin: '#c68a5e', shirt: '#e8e3d8', trousers: '#2f3440' }, far); b.ball('#c68a5e', 0, 1.6, -.13, .155, .165, .165); b.ball('#241c1a', 0, 1.64, -.15, .163, .14, .165); b.cone('#d9b36a', 0, 1.67, -.13, .3, .17); } b.base.copy(was); }
+  if (whole || part === 'driver') { const was = b.base.clone(); b.at(0, 0, .28); if (L) { const n = b.p.length; sat(b, L); for (let i = n + 1; i < b.p.length; i += 3) if (b.p[i] > 1.83) b.p[i] = 1.83 + (b.p[i] - 1.83) * .3; /* long ears fold under the roof */ } else { seated(b, { skin: '#c68a5e', shirt: '#e8e3d8', trousers: '#2f3440' }, far); b.ball('#c68a5e', 0, 1.6, -.13, .155, .165, .165); b.ball('#241c1a', 0, 1.64, -.15, .163, .14, .165); b.cone('#d9b36a', 0, 1.67, -.13, .3, .17); } b.base.copy(was); }
   if (whole) { wheels(b, [-.62, .62], [-.95], .28); roller(b, 0, .28, 1.1, .28, .16, 2); }
 }
 const CYL = (r1, r2, h, n = 28) => new THREE.CylinderGeometry(r1, r2, h, n).toNonIndexed(), CAP = (r, l) => new THREE.CapsuleGeometry(r, l, 8, 22).toNonIndexed(), SPH = (r) => new THREE.SphereGeometry(r, 28, 20).toNonIndexed();
-export function seated(b, { skin, shirt, trousers }, coarse) { // somebody sitting with their hands on a handlebar, without a head; the hips are at 0, .92, -.2
-  b.fin = CLOTH;
+export function seated(b, { skin, shirt, trousers }, coarse, P, up, tilt) { // somebody sitting with their hands on a handlebar, without a head; the hips are at 0, .92, -.2. P: another way to sit (bikes.js), with up, the left shoulder, and tilt, how the body leans
+  b.fin = CLOTH; if (P) { const [hy, hz] = P.hip, at = ([x, y, z], s) => [s * x, y, z], was = b.base.clone(), S = [up.x, up.y, up.z]; for (const s of [-1, 1]) { const k = at(P.knee, s), f = at(P.foot, s), e = at(P.elbow, s), h = at(P.hand, s); b.bar(trousers, [s * .1, hy - .02, hz], k, .085); b.ball(trousers, ...k, .078); b.bar(trousers, k, [f[0], f[1] + .05, f[2] - .05], .068); b.box('#f4f4f4', f[0], f[1] - .04, f[2] + .02, .1, .09, .26); b.bar(shirt, at(S, s), e, .06); b.ball(shirt, ...e, .056); b.bar(skin, e, h, .045); b.ball(skin, ...h, .05); }
+    b.ball(trousers, 0, hy - .01, hz, .165, .115, .15); b.base.multiply(tilt); if (coarse) b.add(unit.cyl, shirt, 0, 1.16, -.2, .185, .66, .145, .12); else b.add(CAP(.18, .34), shirt, 0, 1.16, -.2, 1.05, 1, .8, .12); b.cyl(skin, 0, 1.42, -.15, .06, .12, 1); b.base.copy(was); return; }
   for (const s of [-1, 1]) { b.bar(trousers, [s * .12, .92, -.2], [s * .17, .82, .22], .085); b.bar(trousers, [s * .17, .84, .22], [s * .14, .38, .26], .07); b.box('#f4f4f4', s * .14, .33, .32, .1, .09, .26); b.bar(shirt, [s * .2, 1.38, -.16], [s * .3, 1.14, .1], .06); b.bar(skin, [s * .3, 1.14, .1], [s * .28, 1.06, .42], .045); }
   if (coarse) b.add(unit.cyl, shirt, 0, 1.16, -.2, .185, .66, .145, .12); else b.add(CAP(.18, .34), shirt, 0, 1.16, -.2, 1.05, 1, .8, .12); b.cyl(skin, 0, 1.42, -.15, .06, .12, 1);
 }
-export function scooterBody(b, col, o = {}) { // body and rider; wheels are separate on the player's bike. o.part: only the 'scooter' or only the 'rider'. o.look: the rider's colours and helmet, from look.js
-  const dark = '#2a2c33', cream = '#f6efe0', L = o.look || PLAIN, skin = L.skin, shirt = o.shirt || L.shirt, trousers = L.trousers; if (o.part !== 'rider') {
-  b.box(dark, 0, .28, .1, .34, .1, 1.0); // floor
-  b.add(CAP(.21, .62), col, 0, .62, -.42, 1, 1, .95, Math.PI / 2 + .08); b.add(CAP(.17, .5), cream, 0, .5, -.4, 1.05, 1, .8, Math.PI / 2);
-  b.box(dark, 0, .8, -.36, .3, .1, .78); b.add(SPH(.13), '#ff3b2e', 0, .68, -.86, 1, .6, .5); b.box('#fff', 0, .47, -.9, .26, .16, .02);
-  for (const s of [-1, 1]) b.ball('#ffae2b', s * .17, .66, -.8, .05);
-  b.box(col, 0, .3, .5, .4, .62, .1, 0, -.28); b.box(cream, 0, .34, .455, .3, .5, .06, 0, -.28);
-  b.bar('#8d939c', [.2, .3, -.3], [.24, .36, -.95], .055);
-  } if (o.part === 'scooter') return;
-  seated(b, { skin, shirt, trousers });
-  if (!o.plain) { bag(b, 0, 1.18, -.44, .1, L); helmet(b, 0, 1.6, -.13, L); return; }
-  b.fin = PAINT; b.add(SPH(.175), o.helmet, 0, 1.6, -.13, 1, .98, 1.08); b.add(SPH(.168), GLASS, 0, 1.585, -.095, .98, .62, 1.06);
-}
+export function sat(b, L, coarse) { seated(b, L, coarse); bag(b, 0, 1.18, -.44, .1, L); helmet(b, 0, 1.6, -.13, L); } // the same with a helmet and a bag, in the look L from look.js
 export function scooterRider(b, L, part) { // the same person in pieces, for falling off: each piece hangs from its joint
   const { skin, shirt, trousers } = L; b.fin = CLOTH;
   if (part === 'arm') b.bar(shirt, [0, 0, 0], [.05, -.27, 0], .06); else if (part === 'fore') { b.ball(skin, 0, 0, 0, .047); b.bar(skin, [0, 0, 0], [-.01, -.27, .02], .045); b.ball(skin, -.01, -.3, .025, .05); }
@@ -363,9 +352,3 @@ export function scooterRider(b, L, part) { // the same person in pieces, for fal
   else if (part === 'shin') { b.bar(trousers, [0, .02, 0], [0, -.38, 0], .07); b.box('#f4f4f4', 0, -.46, .06, .1, .09, .26); }
   else { b.ball(trousers, 0, 0, 0, .16, .12, .13); b.add(CAP(.18, .34), shirt, 0, .26, 0, 1.05, 1, .8); b.cyl(skin, 0, .5, .03, .06, .12, 1); bag(b, 0, .28, -.24, 0, L); helmet(b, 0, .69, .05, L); }
 }
-export function scooterFront(b, col) { // steers with the handlebar, pivots at the headstock
-  b.bar('#8d939c', [0, .95, .52], [0, .28, .78], .035); b.add(SPH(.2), col, 0, .5, .74, .55, .55, 1.15); b.add(SPH(.13), col, 0, .98, .53, 1, .9, .8); b.add(SPH(.085), '#fff6d6', 0, .98, .62);
-  b.bar('#2a2c33', [-.32, 1.05, .42], [.32, 1.05, .42], .025); for (const s of [-1, 1]) { b.bar('#8d939c', [s * .24, 1.05, .44], [s * .3, 1.26, .46], .012); b.ball('#8fb3c4', s * .31, 1.28, .46, .07, .05, .02); }
-}
-export function wheel(b, r = .26) { roller(b, 0, 0, 0, r, .13); roller(b, 0, 0, 0, r, .131, -1); b.add(unit.cylF, CHROME, .045, 0, 0, r * .42, .012, r * .42, 0, 0, Math.PI / 2); }
-export function scooterTraffic(b, col, shirt) { scooterBody(b, col, { shirt, plain: true, helmet: '#e8e3d8' }); scooterFront(b, col); for (const z of [.78, -.58]) { roller(b, 0, .26, z, .26, .13); roller(b, 0, .26, z, .26, .131, -1); } }
