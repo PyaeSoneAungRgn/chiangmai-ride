@@ -31,7 +31,12 @@ export class Room extends DurableObject {
     if (Array.isArray(m)) { // [time, x, z, height, heading, speed, lean, state]
       if (!me?.id || m.length !== 8 || !m.every(Number.isFinite)) return; this.last.set(me.id, m); this.tell(JSON.stringify([me.id, ...m]), ws); return;
     }
-    if (!m || typeof m !== 'object') return; const n = text(m.n) || 'Rider', c = Number.isInteger(m.c) && m.c >= 0 && m.c < 5 ? m.c : 0;
+    if (!m || typeof m !== 'object') return;
+    if (m.hit) { // one rider ran into another: told to that rider, if both ride in Naughty mode (state 3) and are close
+      const p = this.last.get(me?.id), q = this.last.get(m.hit); if (!p || !q || m.hit === me.id || p[7] !== 3 || q[7] !== 3 || Math.hypot(p[1] - q[1], p[2] - q[2]) > 60 || !Array.isArray(m.a) || m.a.length !== 5 || !m.a.every(Number.isFinite)) return;
+      for (const [to, a] of this.riders()) if (a.id === m.hit) to.send(JSON.stringify({ hit: me.id, a: m.a })); return;
+    }
+    const n = text(m.n) || 'Rider', c = Number.isInteger(m.c) && m.c >= 0 && m.c < 5 ? m.c : 0;
     if (me?.id) { ws.serializeAttachment({ ...me, n, c }); this.tell(JSON.stringify({ in: { id: me.id, n, c } }), ws); return; } // a new name or colour
     const k = typeof m.k === 'string' ? m.k.slice(0, 40) : ''; let all = this.riders(), old = k && all.find(([, a]) => a.k === k); // the same player again after a lost connection takes back their place
     if (old) { old[0].serializeAttachment(null); old[0].close(4001, 'joined again'); all = all.filter(q => q !== old); } if (all.length >= FULL) { ws.close(4008, 'full'); return; }

@@ -18,6 +18,11 @@ class Bits { // sparks, dust, drops and leaves: one small cloud of dots, drawn o
   step(dt, high) { let any = false; for (let k = 0; k < this.many; k++) { if (this.life[k] <= 0) continue; this.life[k] -= dt; any = true; const o = k * 3; this.v[o + 1] -= this.w[k] * dt; for (let j = 0; j < 3; j++) this.p[o + j] += this.v[o + j] * dt; this.c[k * 4 + 3] = Math.max(0, this.life[k] / this.full[k]); } this.mesh.visible = any; if (any) { this.mesh.material.uniforms.size.value = high * .16; this.g.attributes.position.needsUpdate = this.g.attributes.col.needsUpdate = true; } }
 }
 
+export function against(dx, dz, hx, hz, L, W, r) { // a circle of radius r at dx, dz from the middle of a box that points along hx, hz: which way it is pushed out, and how far
+  if (Math.abs(dx) > L + 2 || Math.abs(dz) > L + 2) return null; const u = dx * hx + dz * hz, v = dx * hz - dz * hx, qu = Math.abs(u) - L, qv = Math.abs(v) - W; if (qu >= r || qv >= r) return null; let a = 0, b = 0, pen; if (qu > 0 && qv > 0) { const l = Math.hypot(qu, qv); if (l >= r) return null; a = qu / l * Math.sign(u); b = qv / l * Math.sign(v); pen = r - l; } else if (qu > qv) { a = Math.sign(u) || 1; pen = r - qu; } else { b = Math.sign(v) || 1; pen = r - qv; }
+  return { pen, nx: a * hx + b * hz, nz: a * hz - b * hx };
+}
+
 export class Crash {
   constructor(o) { // o: {scene, mat, calm, low, sound, ground(x, z, y) -> {y, wet}, touch(x, z, y, r) -> {nx, nz, pen, kind, vx, vz} or null, shade}
     Object.assign(this, o); this.bits = new Bits(o.scene, o.low ? 60 : 110); this.on = false; const root = this.root = new THREE.Group(); root.rotation.order = 'YXZ'; root.visible = false; o.scene.add(root); this.look = null;
@@ -29,7 +34,7 @@ export class Crash {
   pose(a, b, k, swing = 0) { for (const i of [0, 1]) { const s = i ? 1 : -1, v = n => mix(a[n], b[n], k), w = swing * s; this.arm[i].rotation.set(v(0) - w * .7, 0, s * v(1)); this.leg[i].rotation.set(v(2) + w, 0, s * v(3)); this.shin[i].rotation.x = v(4) + Math.max(0, w) * 1.1; } }
   start(q) { // q: {bike, x, y, z, h, v, nx, nz, vn, kind, big, vx, vz}: where, how fast, and which way the thing pushes back
     this.on = true; this.q = q; this.t = 0; this.act = 'fall'; this.at = 0; this.quiet = 0; const { h, v, nx, nz, vn } = q, fx = Math.sin(h) * v, fz = Math.cos(h) * v, side = Math.random() < .5 ? -1 : 1, wall = q.kind === 'wall' || q.kind === 'bank' || q.big, wet = q.kind === 'water', hop = this.calm ? 1.2 : 1;
-    const back = (k, rest) => { const keep = k, n = (fx * nx + fz * nz); let x = fx - nx * n * (1 + rest), z = fz - nz * n * (1 + rest); const s = Math.hypot(x, z), m = Math.min(s * keep, 7.5); return s > .01 ? [x / s * m, z / s * m] : [0, 0]; };
+    const back = (k, rest) => { const keep = k, n = Math.min(0, fx * nx + fz * nz); /* hit from behind: pushed on, not thrown back */ let x = fx - nx * n * (1 + rest), z = fz - nz * n * (1 + rest); const s = Math.hypot(x, z), m = Math.min(s * keep, 7.5); return s > .01 ? [x / s * m, z / s * m] : [0, 0]; };
     const [bx, bz] = wet ? [fx * .35, fz * .35] : back(.55, .22); this.b = { x: q.x, y: q.y, z: q.z, vx: bx + (q.vx || 0) * .4, vy: wet ? 0 : 1.3 + Math.min(1.2, v * .06), vz: bz + (q.vz || 0) * .4, yaw: h, spin: clamp((nx * Math.cos(h) - nz * Math.sin(h)) * v * .28 + side * v * .1, -5, 5), roll: q.bike.tilt.rotation.z, to: (Math.abs(nx * Math.cos(h) - nz * Math.sin(h)) > .3 ? -Math.sign(nx * Math.cos(h) - nz * Math.sin(h)) : side) * 1.38, down: false };
     const [rx, rz] = wall ? back(.4, .3) : [fx * Math.min(.62, 7 / (v + .1)), fz * Math.min(.62, 7 / (v + .1))], away = q.kind === 'pole' || q.kind === 'tree' ? side * 1.7 : 0; // over a car or a rail, but never through a wall
     this.r = { x: q.x - Math.sin(h) * .2, y: q.y + .92, z: q.z - Math.cos(h) * .2, vx: rx + Math.cos(h) * away, vy: this.calm ? 1.4 : wall ? 2.4 + vn * .05 : 3 + Math.min(2.6, v * .13), vz: rz - Math.sin(h) * away, yaw: h, pitch: .15, turn: this.calm ? 1.5 : (wall ? -1 : 1) * (3.2 + Math.min(4.5, v * .22)), roll: 0, down: false, hits: 0 };
@@ -59,5 +64,6 @@ export class Crash {
   }
   next(a) { this.act = a; this.at = 0; }
   put(dt) { const { b, r, q } = this, m = q.bike; m.root.position.set(b.x, b.y, b.z); m.root.rotation.set(0, b.yaw, 0); m.tilt.rotation.z = b.roll; m.tilt.position.y = Math.abs(Math.sin(b.roll)) * .12; const v = Math.hypot(b.vx, b.vz) * (this.act === 'fall' ? 1 : 0); m.w1.rotation.x += v * dt * 2; m.w2.rotation.x += v * dt * 2; this.root.position.set(r.x, r.y, r.z); this.root.rotation.set(r.pitch, r.yaw, 0); const f = this.focus, k = 1 - Math.exp(-3.5 * dt), y = this.act === 'fall' ? Math.min(r.y - .2, b.y + 1) : b.y; f.x += (mix(b.x, r.x, .55) - f.x) * k; f.z += (mix(b.z, r.z, .55) - f.z) * k; f.y += (y - f.y) * k; }
+  gone() { for (const m of [this.root, this.bits.mesh]) { this.scene.remove(m); m.traverse(q => q.geometry?.dispose()); } this.bits.mesh.material.dispose(); }
   stop() { if (!this.on) return; this.on = false; this.hurry = false; this.root.visible = false; this.q.bike.rider.visible = true; this.q.bike.tilt.position.y = 0; }
 }
