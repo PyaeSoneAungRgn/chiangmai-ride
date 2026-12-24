@@ -1,0 +1,7 @@
+// Why does somebody who follows the directions not arrive? FROM=x,z TO=x,z
+const [FX, FZ] = (process.env.FROM || '32,203').split(',').map(Number), [TX, TZ] = (process.env.TO || '-900,300').split(',').map(Number), HOLD = +(process.env.HOLD || 24);
+export default async ({ p, run, shot }) => {
+  const r = await run(async ([fx, fz, tx, tz, HOLD]) => { const R = __ride, st = R.st; R.set.set('traffic', 0); await R.rideFrom(fx, fz); R.goTo({ x: tx, z: tz, name: 'X' }); const out = []; let T = 0, road = '', was = ''; const none = () => { for (const k in R.keys) R.keys[k] = 0; };
+    while (T < 400 && st.route) { const g = st.guide, k = R.keys; none(); if (g?.turn?.dir === 2) { k.down = 1; k.right = 1; } else if (g?.turn && g.turn.d < HOLD) k[g.turn.dir < 0 ? 'left' : 'right'] = 1; else if ((g?.left ?? 0) > 60) k.up = 1; for (let i = 0; i < 3; i++) R.step(1 / 30); T += .1; const e = R.path.edge(st.s), a = `${st.mode} ${e} ${document.getElementById('road').textContent}`, b = g ? `${g.turn ? g.turn.dir + ' ' + g.turn.name + '(' + g.turn.e + ')' : '-'} i${st.route?.i}/${st.route?.steps.length}` : ''; if (a !== road || b !== was) { road = a; was = b; out.push(`${T.toFixed(1)} v${st.v.toFixed(0)} ${a} | ${b} ${g?.turn ? 'in ' + (g.turn.d | 0) : ''} left ${g?.left | 0}`); } if (Math.round(T * 10) % 20 === 0) await R.world.settle(R.P.x, R.P.z, () => { }); }
+    return out; }, [FX, FZ, TX, TZ, HOLD]); console.log(r.slice(0, 90).join('\n'));
+};

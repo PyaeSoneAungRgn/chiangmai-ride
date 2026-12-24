@@ -4,7 +4,7 @@ import { t as say } from './lang.js';
 import { STATIONS } from './radio.js';
 const ACTIONS = [
   ['up', 'Faster', ['ArrowUp', 'KeyW']], ['down', 'Slower and stop', ['ArrowDown', 'KeyS']], ['left', 'Steer left', ['ArrowLeft', 'KeyA']], ['right', 'Steer right', ['ArrowRight', 'KeyD']],
-  ['use', 'Get off, get on, take a vehicle', ['KeyE', '']], ['stop', 'Stop at a famous place, take the photo', ['Space', 'KeyF']], ['photo', 'Photo anywhere', ['KeyP', '']], ['map', 'Map', ['KeyN', '']], ['time', 'Change the time of day', ['KeyT', '']],
+  ['use', 'Get off, get on, take a vehicle', ['KeyE', '']], ['job', 'Take the new order, or see all jobs', ['KeyJ', '']], ['stop', 'Stop at a famous place or for an order, take the photo', ['Space', 'KeyF']], ['photo', 'Photo anywhere', ['KeyP', '']], ['map', 'Map', ['KeyN', '']], ['time', 'Change the time of day', ['KeyT', '']],
   ['radio', 'Change the radio station', ['KeyR', '']], ['sound', 'Sound on or off', ['KeyM', '']], ['settings', 'Settings', ['KeyO', '']], ['pause', 'Pause', ['Escape', 'Enter']],
 ];
 const seg = (id, name, note, opts, start) => ({ id, name, note, opts, start }), slider = (id, name, note, start) => ({ id, name, note, slider: true, start });
@@ -15,6 +15,7 @@ const PAGES = {
     seg('cruise', 'Cruising speed', 'The bike holds this by itself, in km/h. Small streets stay slower.', [[30, '30'], [40, '40'], [50, '50'], [60, '60']], 50),
     seg('help', 'Help in bends', 'How much of each bend the bike follows for you', [[.7, 'Less'], [.86, 'Normal'], [.96, 'More']], .86),
     seg('steer', 'Steering', 'How quickly the bike answers', [[.75, 'Relaxed'], [1, 'Normal'], [1.3, 'Quick']], 1),
+    seg('orders', 'Calls with new orders', 'Now and then somebody nearby orders something while you ride. You can always look under Jobs.', [[1, 'On'], [0, 'Off']], 1),
     seg('traffic', 'Traffic', 'Other people on the road', [[0, 'None'], [3, 'Light'], [99, 'Normal']], 99),
     seg('top', 'Top speed', 'How fast the bike goes when you hold Faster, in km/h. Bends are harder above 85.', [[60, '60'], [85, '85'], [100, '100'], [120, '120']], 85)] },
   sky: { name: 'Time, weather', rows: [
