@@ -20,7 +20,7 @@ const PAGES = {
     seg('weather', 'Weather', 'Live follows the real weather in Chiang Mai.', [['live', 'Live'], ['clear', 'Clear'], ['cloudy', 'Cloudy'], ['mist', 'Mist'], ['rain', 'Rain'], ['storm', 'Storm']], 'live')] },
   picture: { name: 'Picture', rows: [
     seg('quality', 'Picture quality', 'Auto keeps the computer cool. High is sharper but makes it work much harder.', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'auto'),
-    seg('rate', 'Smoothness', 'Pictures a second. 30 keeps the computer cool. 60 is smoother but about twice the work.', [[30, '30'], [60, '60']], 30),
+    seg('fps', 'Smoothness', 'Pictures a second. 40 keeps the computer cooler. 60 is smoother but about half as much work again.', [[40, '40'], [60, '60']], 40),
     seg('cam', 'Camera', 'How far behind the bike it follows', [[.78, 'Close'], [1, 'Normal'], [1.4, 'Far']], 1)] },
   sound: { name: 'Sound', rows: [slider('all', 'All sound', '', 100), slider('music', 'Music', '', 100), slider('fx', 'Bike, wind and crickets', '', 100)] },
   screen: { name: 'Screen', rows: [

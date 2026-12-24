@@ -334,7 +334,7 @@ function freePhoto() { if (st.mode !== 'ride') return; const m = sightHere(); if
 function action() { if (st.mode === 'ride') { const m = sightHere(); if (m) pull(m); } else if (st.mode === 'photo') shoot(); }
 function soundLabel() { $('soundBtn').textContent = sound.on ? 'Sound on' : 'Sound off'; $('soundBtn').setAttribute('aria-pressed', sound.on); }
 function toggleSound() { sound.set(!sound.on); store.set('sound', sound.on); soundLabel(); }
-let still = 0, last = 0, slow = 0, frames = 0, drawn = 0;
+let still = 0, last = 0, slow = 0, frames = 0, drawn = 0, due = 0;
 function step(dt) {
   st.time += dt; if (!calm) shared.t.value = st.time; if (!st.paused) { if (st.mode === 'ride' || st.mode === 'stopping' || st.mode === 'turn') { if (st.mode !== 'turn') grow(); ride(dt); } if (st.mode !== 'menu') { moveTraffic(dt); if (opt.clock && opt.when !== 'now') st.hour = (st.hour + dt * 11 / 900) % 24; } } placeBike(dt); camera(dt);
   if ($('hop').hidden) world.update(P.x + P.dx * 90, P.z + P.dz * 90, st.ms || (low ? 3 : 5)); const n = air(dt); sun.target.position.set(P.x + P.dx * 28, P.y, P.z + P.dz * 28); sun.position.copy(sun.target.position).addScaledVector(SUN, 220); sun.target.updateMatrixWorld();
@@ -342,7 +342,7 @@ function step(dt) {
   sound.drive(st.paused ? 0 : st.v, st.gas || 0, n * (1 - weather.wet)); sound.rain(weather.now.rain); if (st.mode !== 'menu') hud();
 }
 function loop(t) { // draws only as often as it is worth: the full rate while riding, less on the menu, in photos and at a standstill, hardly at all when paused
-  requestAnimationFrame(loop); still = st.mode === 'ride' && st.v < .1 && !st.gas ? still || t : 0; const fps = st.paused ? 2 : st.mode === 'menu' || st.mode === 'photo' || still && t - still > 2000 ? 20 : opt.rate, raw = (t - last) / 1000; if (raw * 1000 < 1000 / fps - 3 && !(dirty && raw > .012)) return; if (raw <= 0) return; last = t; if (st.paused && !$('bigmap').hidden) return; const calmNow = st.paused || raw > .5; if (dirty) dirty--; step(Math.min(raw, .05)); picture.draw(); drawn++;
+  requestAnimationFrame(loop); still = st.mode === 'ride' && st.v < .1 && !st.gas ? still || t : 0; const fps = st.paused ? 2 : st.mode === 'menu' || st.mode === 'photo' || still && t - still > 2000 ? 20 : opt.fps, gap = 1000 / fps, raw = (t - last) / 1000; due = Math.min(due, last + gap); if (t < due - 3 && !(dirty && raw > .012)) return; if (raw <= 0) return; last = t; due = Math.max(due + gap, t + gap / 2); /* keeps the average right when the screen's own rate is no multiple of it */ if (st.paused && !$('bigmap').hidden) return; const calmNow = st.paused || raw > .5; if (dirty) dirty--; step(Math.min(raw, .05)); picture.draw(); drawn++;
   if (!calmNow && ++frames > 90) { slow += raw > (fps < 60 ? .05 : .03) ? 1 : -.5; slow = Math.max(0, slow); if (slow > 60 && opt.quality === 'auto') { slow = 0; frames = 0; if (share > .75 && picture.on) { share *= .8; size(); } else if (picture.on) picture.off(); else if (share > .55) { share *= .8; size(); } else if (world.radius > 260) world.radius = 260; } } // keep it smooth on slower devices
 }
 async function boot(saved) {
