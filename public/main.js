@@ -17,8 +17,8 @@ const st = { mode: 'load', s: 0, off: 0, rel: 0, v: 0, lean: 0, roll: 0, bar: 0,
 const keys = {}, sound = new Sound(); sound.on = store.get('sound', true);
 const set = new Settings({ store, touch, changed: id => apply(id), needsReload: () => lowNow() !== low || edges !== (!lowNow() && opt.quality !== 'high') }), opt = set.v, lowNow = () => opt.quality === 'low' || opt.quality === 'auto' && weak, low = lowNow(), edges = !low && opt.quality !== 'high', CRUISE = () => opt.cruise / KMH;
 let ready = false, chooser, dirty = 0, share = 1; // dirty: pictures still to draw while paused; share: lowered when the game runs slowly
-function sharp() { // how many screen dots to draw. Auto stops at 1.5 million a picture, which keeps laptops cool.
-  const q = opt.quality, most = q === 'low' ? 1 : q === 'medium' ? 1.25 : q === 'high' ? 1.75 : weak ? 1.5 : Math.min(1.5, Math.max(.8, Math.sqrt(1.5e6 / (innerWidth * innerHeight)))); return Math.max(.7, Math.min(devicePixelRatio, most) * share);
+function sharp() { // how many screen dots to draw. Auto stops at 1.2 million a picture, which keeps laptops cool.
+  const q = opt.quality, most = q === 'low' ? 1 : q === 'medium' ? 1.25 : q === 'high' ? 1.75 : weak ? 1.5 : Math.min(1.5, Math.max(.8, Math.sqrt(1.2e6 / (innerWidth * innerHeight)))); return Math.max(.7, Math.min(devicePixelRatio, most) * share);
 }
 function apply(id) { // a setting was changed, or the game has just started
   if (!ready) return; const all = !id; dirty = 3; if (all || id === 'all' || id === 'music' || id === 'fx') sound.volume(opt); if (all || id === 'keys') hints(); if (all || id === 'swap') document.body.classList.toggle('swap', !!opt.swap);
@@ -49,25 +49,25 @@ function lamps(t, on) { // by day the lamps are left out of every surface. The e
   if (!lampsReady && t > .5 && ready) { lampsReady = true; head.visible = warm.visible = crown.visible = true; renderer.compile(scene, cam); } head.visible = warm.visible = crown.visible = on;
 }
 function setup() {
-  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: edges, powerPreference: 'default' });
+  // a solid picture (no alpha), so the computer doesn't have to blend the whole screen with the page behind it
+  const how = { alpha: false, antialias: edges, depth: true, stencil: false, powerPreference: opt.quality === 'high' ? 'default' : 'low-power' }; renderer = new THREE.WebGLRenderer({ canvas: $('view'), context: $('view').getContext('webgl2', how) || undefined, antialias: edges });
   renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.12;
   scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#c3d0d8', .00015); cam = new THREE.PerspectiveCamera(58, 1, .3, 18000);
   begin(); paint = shiny(skyLight(renderer)); picture = new Picture(renderer, scene, cam, true);
   hemi = new THREE.HemisphereLight('#cfe3ee', '#b99a72', 1.2); sun = new THREE.DirectionalLight('#ffd49a', 2.6); scene.add(hemi, sun, sun.target);
-  { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = !low; sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 10, far: 420 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .3; }
-  sky = new THREE.Mesh(new THREE.SphereGeometry(14000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, fog: { value: new THREE.Color() }, sun: { value: SUN.clone() }, glow: { value: 1 }, stars: { value: 0 }, cl: { value: new THREE.Color() }, cs: { value: new THREE.Color() }, clouds: { value: cloudTexture(renderer) } },
+  { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = !low; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 10, far: 420 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .3; }
+  sky = new THREE.Mesh(new THREE.SphereGeometry(14000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, fog: { value: new THREE.Color() }, sun: { value: SUN.clone() }, glow: { value: 1 }, stars: { value: 0 }, cl: { value: new THREE.Color() }, cs: { value: new THREE.Color() }, clouds: { value: cloudTexture(renderer) }, tN: shared.noise },
     vertexShader: 'varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 d; uniform vec3 top,mid,low,fog,sun,cl,cs; uniform float glow,stars; uniform sampler2D clouds;
+    fragmentShader: `varying vec3 d; uniform vec3 top,mid,low,fog,sun,cl,cs; uniform float glow,stars; uniform sampler2D clouds,tN;
       float h(vec3 p){ return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5); }
-      float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(vec3(i,1.)),h(vec3(i+vec2(1,0),1.)),f.x),mix(h(vec3(i+vec2(0,1),1.)),h(vec3(i+vec2(1,1),1.)),f.x),f.y); }
       void main(){ vec3 n=normalize(d); float y=n.y; vec3 c=mix(low,mid,smoothstep(.02,.2,y)); c=mix(c,top,smoothstep(.14,.62,y)); c=mix(fog,c,smoothstep(-.02,.09,y));
         float s=max(dot(n,normalize(sun)),0.); c+=mix(cl,vec3(1.,.72,.4),.4)*(pow(s,8.)*.16+pow(s,300.)*.9)*glow; c+=vec3(1.,.93,.8)*smoothstep(.99955,.9998,s)*3.*glow;
-        if(y>.03){ vec2 q=n.xz/(y+.12)*vec2(.55,1.6); float v=ns(q*2.)*.55+ns(q*4.3)*.3+ns(q*9.)*.15; c=mix(c,mix(mid,cl,.6),smoothstep(.5,.9,v)*.22*smoothstep(.03,.16,y)); }
+        if(y>.03){ vec2 q=n.xz/(y+.12)*vec2(.55,1.6); float v=texture2D(tN,q*.25).r; c=mix(c,mix(mid,cl,.6),smoothstep(.5,.9,v)*.22*smoothstep(.03,.16,y)); }
         if(y>0.&&y<.75){ vec2 k=texture2D(clouds,vec2(atan(n.x,n.z)/6.28318+.5,y/.75)).rg; vec3 cc=mix(cs,cl,smoothstep(.15,.85,k.g)); cc=mix(cc,mix(low,fog,.4),smoothstep(.10,.0,y)*.75); c=mix(c,cc,k.r*smoothstep(.0,.08,y)); }
-        vec3 g=floor(n*190.); c+=step(.9975,h(g))*stars*smoothstep(.15,.5,y)*.8; gl_FragColor=vec4(c,1.);
+        if(stars>0.){ vec3 g=floor(n*190.); c+=step(.9975,h(g))*stars*smoothstep(.15,.5,y)*.8; } gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }` })); sky.frustumCulled = false; sky.renderOrder = 2; /* last, so only the open sky is worked out */ scene.add(sky);
+      }` })); sky.frustumCulled = false; { const last = new THREE.Group(); last.renderOrder = 90; /* last, so only the open sky is worked out */ last.add(sky); scene.add(last); }
   head = new THREE.SpotLight('#ffe3b0', 0, 60, .5, .7, 1.4); warm = new THREE.PointLight('#ffb45e', 0, 60, 1.5); crown = new THREE.PointLight('#ffc061', 0, 90, 1.4); scene.add(head, head.target, warm, crown);
   addEventListener('resize', size); size();
 }
@@ -262,7 +262,7 @@ function ui() { document.body.dataset.mode = st.mode === 'turn' ? 'ride' : st.mo
 const far = d => d > 950 ? (d / 1000).toFixed(d > 9950 ? 0 : 1) + ' km' : Math.max(10, Math.round(d / 10) * 10) + ' m', put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 function plate(id, o, j) { const b = $(id); b.hidden = !o; if (!o) return; put(id + 'Name', city.title(o.e)); b.classList.toggle('on', o.e === st.route?.steps[st.route.i + 1]?.e); put(id + 'Far', far(j.d)); }
 function hud() {
-  $('speed').textContent = Math.round(st.v * KMH); const e = path.edge(st.s), n = city.name(e); put('road', city.title(e)); put('roadTh', n?.[1] && n[1] !== n[0] ? n[1] : '');
+  put('speed', String(Math.round(st.v * KMH))); const e = path.edge(st.s), n = city.name(e); put('road', city.title(e)); put('roadTh', n?.[1] && n[1] !== n[0] ? n[1] : '');
   const j = st.mode === 'ride' && opt.signs ? junction() : null; plate('left', j?.left, j); plate('right', j?.right, j); const h = st.mode === 'ride' && sightHere(); $('pull').hidden = !h; if (h) put('pullName', h.name);
   if (st.time - (st.navT || -9) > .2) { st.navT = st.time; const g = guide(); $('nav').hidden = !g; if (g) { $('arrow').style.transform = g.turn ? `rotate(${g.turn.dir * 90}deg)` : ''; put('navFar', g.turn ? g.turn.dir === 2 ? 'Turn around' : (g.turn.dir < 0 ? 'Left in ' : 'Right in ') + far(g.turn.d) : 'Straight on'); put('navRoad', g.turn ? g.turn.name : city.title(e)); put('navTo', `${st.route.place.name}, ${far(g.left)}, ${g.mins} min`); } }
   if (st.time - (st.miniT || -9) > .2) { st.miniT = st.time; if (opt.mini) { map.mini($('mini'), me(), opt.north); compass(); } } if (st.time - (st.saveT || 0) > 5) { st.saveT = st.time; const q = here(); store.set('at', [Math.round(P.x), Math.round(P.z), +P.dx.toFixed(2), +P.dz.toFixed(2)]); void q; }

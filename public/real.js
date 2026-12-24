@@ -13,7 +13,7 @@ function noiseTexture() {
     const u = x / S, v = y / S, f = a8(u, v) * .5 + a16(u, v) * .25 + a32(u, v) * .125 + a64(u, v) * .075 + a128(u, v) * .05, w = w12(u, v) * .16 + a32(u, v) * .035, c = Math.abs(c6(u + w, v + w * .8) - .5);
     d[o] = f * 255; d[o + 1] = (a128(u + .3, v) * .45 + a256(u, v) * .55) * 255; d[o + 2] = (a32(u, v + .4) * .5 + a64(u + .2, v) * .5) * 255; d[o + 3] = (1 - sm(.002, .012, c)) * sm(.52, .66, a8(v, u)) * 255;
   }
-  const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return t;
 }
 
 const COLOUR = {
