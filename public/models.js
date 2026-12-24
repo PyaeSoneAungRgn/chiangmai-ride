@@ -281,20 +281,28 @@ export function tuktuk(b) {
   b.box('#8a2430', 0, .9, -.9, 1.2, .5, .25); person(b, 0, .35, 0, '#e8e3d8', '#2f3440', '#c68a5e', .3); b.ball('#fff3c9', 0, 1.05, 1.38, .14); wheels(b, [-.62, .62], [-.95], .28); wheels(b, [.01], [1.1], .28, .16);
 }
 const CYL = (r1, r2, h, n = 28) => new THREE.CylinderGeometry(r1, r2, h, n).toNonIndexed(), CAP = (r, l) => new THREE.CapsuleGeometry(r, l, 8, 22).toNonIndexed(), SPH = (r) => new THREE.SphereGeometry(r, 28, 20).toNonIndexed();
-export function scooterBody(b, col, o = {}) { // body and rider; wheels are separate on the player's bike
-  const dark = '#2a2c33', cream = '#f6efe0', skin = '#c98d62', shirt = o.shirt || '#f4ead2', trousers = '#38507a';
+export function scooterBody(b, col, o = {}) { // body and rider; wheels are separate on the player's bike. o.part: only the 'scooter' or only the 'rider'
+  const dark = '#2a2c33', cream = '#f6efe0', skin = '#c98d62', shirt = o.shirt || '#f4ead2', trousers = '#38507a'; if (o.part !== 'rider') {
   b.box(dark, 0, .28, .1, .34, .1, 1.0); // floor
   b.add(CAP(.21, .62), col, 0, .62, -.42, 1, 1, .95, Math.PI / 2 + .08); b.add(CAP(.17, .5), cream, 0, .5, -.4, 1.05, 1, .8, Math.PI / 2);
   b.box(dark, 0, .8, -.36, .3, .1, .78); b.add(SPH(.13), '#ff3b2e', 0, .68, -.86, 1, .6, .5); b.box('#fff', 0, .47, -.9, .26, .16, .02);
   for (const s of [-1, 1]) b.ball('#ffae2b', s * .17, .66, -.8, .05);
   b.box(col, 0, .3, .5, .4, .62, .1, 0, -.28); b.box(cream, 0, .34, .455, .3, .5, .06, 0, -.28);
   b.bar('#8d939c', [.2, .3, -.3], [.24, .36, -.95], .055);
+  } if (o.part === 'scooter') return;
   // rider
   b.fin = CLOTH;
   for (const s of [-1, 1]) { b.bar(trousers, [s * .12, .92, -.2], [s * .17, .82, .22], .085); b.bar(trousers, [s * .17, .84, .22], [s * .14, .38, .26], .07); b.box('#f4f4f4', s * .14, .33, .32, .1, .09, .26); b.bar(shirt, [s * .2, 1.38, -.16], [s * .3, 1.14, .1], .06); b.bar(skin, [s * .3, 1.14, .1], [s * .28, 1.06, .42], .045); }
   b.add(CAP(.18, .34), shirt, 0, 1.16, -.2, 1.05, 1, .8, .12); b.cyl(skin, 0, 1.42, -.15, .06, .12, 1);
   if (!o.plain) { b.add(CAP(.15, .22), '#8a5a35', 0, 1.18, -.44, 1.05, 1, .75, .1); b.box('#6d4327', 0, 1.02, -.58, .2, .16, .07); b.bar('#c98d2b', [-.13, 1.42, -.44], [.13, 1.42, -.44], .035); }
   b.fin = PAINT; b.add(SPH(.175), o.helmet || col, 0, 1.6, -.13, 1, .98, 1.08); b.add(SPH(.168), GLASS, 0, 1.585, -.095, .98, .62, 1.06);
+}
+export function scooterRider(b, col, part) { // the same person in pieces, for falling off: each piece hangs from its joint
+  const skin = '#c98d62', shirt = '#f4ead2', trousers = '#38507a'; b.fin = CLOTH;
+  if (part === 'arm') { b.bar(shirt, [0, 0, 0], [.05, -.27, 0], .06); b.bar(skin, [.05, -.27, 0], [.04, -.54, .06], .045); b.ball(skin, .04, -.57, .07, .05); }
+  else if (part === 'thigh') b.bar(trousers, [0, .02, 0], [0, -.42, 0], .085);
+  else if (part === 'shin') { b.bar(trousers, [0, .02, 0], [0, -.38, 0], .07); b.box('#f4f4f4', 0, -.46, .06, .1, .09, .26); }
+  else { b.ball(trousers, 0, 0, 0, .16, .12, .13); b.add(CAP(.18, .34), shirt, 0, .26, 0, 1.05, 1, .8); b.cyl(skin, 0, .5, .03, .06, .12, 1); b.add(CAP(.15, .22), '#8a5a35', 0, .28, -.24, 1.05, 1, .75); b.box('#6d4327', 0, .12, -.38, .2, .16, .07); b.bar('#c98d2b', [-.13, .52, -.24], [.13, .52, -.24], .035); b.fin = PAINT; b.add(SPH(.175), col, 0, .69, .05, 1, .98, 1.08); b.add(SPH(.168), GLASS, 0, .675, .085, .98, .62, 1.06); }
 }
 export function scooterFront(b, col) { // steers with the handlebar, pivots at the headstock
   b.bar('#8d939c', [0, .95, .52], [0, .28, .78], .035); b.add(SPH(.2), col, 0, .5, .74, .55, .55, 1.15); b.add(SPH(.13), col, 0, .98, .53, 1, .9, .8); b.add(SPH(.085), '#fff6d6', 0, .98, .62);

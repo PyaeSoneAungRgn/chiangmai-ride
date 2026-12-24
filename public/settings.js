@@ -9,6 +9,7 @@ const seg = (id, name, note, opts, start) => ({ id, name, note, opts, start }), 
 const PAGES = {
   controls: { name: 'Controls', rows: [seg('swap', 'Touch buttons', 'Which thumb steers', [[0, 'Steer left hand'], [1, 'Steer right hand']], 0)] },
   ride: { name: 'Riding', rows: [
+    seg('play', 'Way to ride', 'Chill: nothing can hurt you. Naughty: leave the road, hit things, fall off and get back on.', [['chill', 'Chill'], ['naughty', 'Naughty']], 'chill'),
     seg('cruise', 'Cruising speed', 'The bike holds this by itself, in km/h. Small streets stay slower.', [[30, '30'], [40, '40'], [50, '50'], [60, '60']], 50),
     seg('help', 'Help in bends', 'How much of each bend the bike follows for you', [[.7, 'Less'], [.86, 'Normal'], [.96, 'More']], .86),
     seg('steer', 'Steering', 'How quickly the bike answers', [[.75, 'Relaxed'], [1, 'Normal'], [1.3, 'Quick']], 1),
