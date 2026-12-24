@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Build, tuktuk, axle, roadWheel, FORK } from './models.js';
 import { BIKES, bikeBody, bikeFork, bikeWheel, bikeRider, bikeStill } from './bikes.js';
 import { Figure, HIP } from './figure.js';
-import { RIDES, build, distant, sitter, pack } from './rides.js';
+import { RIDES, build, distant, sitter, pack, painted, paintOf } from './rides.js';
 import { against } from './crash.js';
 import { decode, paints } from './look.js';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', LATE = .32, SOON = .06, TURN = Math.PI * 2, mix = (a, b, k) => a + (b - a) * k, wrap = a => a - TURN * Math.round(a / TURN);
@@ -13,8 +13,7 @@ export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(
 export const together = !window.claude && !/claude/.test(location.hostname); // the copy on claude.ai has no server for rooms
 
 // What a friend is in: a kind of vehicle from rides.js, their own scooter (7) or on foot (9). A game or a server that doesn't know about it leaves it out, which means the scooter.
-const TUK = 4, OWN = 7, FOOT = 9, WALKER = { two: false, len: .24, wide: .24, tall: 1.68 }, kindOf = w => w === FOOT || RIDES[w] ? w : OWN, sizeOf = k => k === FOOT ? WALKER : RIDES[k], tips = k => k === FOOT || RIDES[k].two; // tips: a car, tuk-tuk or songthaew never falls over
-const PAINT = { 1: '#2f6fb0', 2: '#c8322b', 5: '#f0a92b' }; // the scooters in traffic
+const TUK = 4, OWN = 7, FOOT = 9, WALKER = { two: false, len: .24, wide: .24, tall: 1.68 }, kindOf = w => { const k = w % 10; return k === FOOT || RIDES[k] ? k : OWN; }, toneOf = w => w > 9 ? w / 10 | 0 : 0, /* what somebody is in: its kind, and ten for each number of its paint */ sizeOf = k => k === FOOT ? WALKER : RIDES[k], tips = k => k === FOOT || RIDES[k].two; // tips: a car, tuk-tuk or songthaew never falls over
 const at = new THREE.Vector3();
 function stroller(b, L, swing) { // a friend walking further off, in one piece: the same joints as Figure, drawn into a few plain shapes. swing: how wide the step is
   const j = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), joint = (x, y, z, a, out) => b.base.multiply(j.compose(v.set(x, y, z), q.setFromEuler(e.set(a, 0, out)), one)), hips = b.base.makeTranslation(0, HIP - Math.abs(swing) * .06, 0).clone();
@@ -49,7 +48,7 @@ export class Friends {
   leave(quiet) { clearTimeout(this.timer); const ws = this.ws; this.ws = null; ws?.close(); for (const id of [...this.all.keys()]) this.drop(id); for (const S of this.shapes.values()) { S.near?.dispose(); S.far?.dispose(); S.under?.geometry.dispose(); } this.shapes.clear(); this.code = null; this.state = 'off'; this.you = this.host = 0; if (!quiet) this.event('left'); }
   again() { if (this.ws?.readyState === 1 && this.state === 'on') this.ws.send(JSON.stringify(this.hello())); } // a new name or colour
   send() { // five times a second while anything changes. A new vehicle goes out at once, also at a standstill
-    if (this.state !== 'on' || this.ws?.readyState !== 1) return; const m = this.mine(), w = kindOf(m.w), now = performance.now(), s = this.sent, same = s && Math.abs(m.x - s.x) + Math.abs(m.z - s.z) < .05 && m.f === s.f && w === s.w && Math.abs(m.h - s.h) < .02; if (same && now - s.t < (s.rest ? 5000 : Math.abs(m.v) > .5 ? 450 : 0)) return; // no new picture since the last message is not a stop yet
+    if (this.state !== 'on' || this.ws?.readyState !== 1) return; const m = this.mine(), w = kindOf(m.w) + 10 * toneOf(m.w), now = performance.now(), s = this.sent, same = s && Math.abs(m.x - s.x) + Math.abs(m.z - s.z) < .05 && m.f === s.f && w === s.w && Math.abs(m.h - s.h) < .02; if (same && now - s.t < (s.rest ? 5000 : Math.abs(m.v) > .5 ? 450 : 0)) return; // no new picture since the last message is not a stop yet
     const r = (v, k) => Math.round(v * k) / k, a = [Math.round(now), r(m.x, 100), r(m.z, 100), r(m.y, 100), r(m.h, 1000), same ? 0 : r(m.v, 10), r(m.lean, 100), m.f]; if (w !== OWN && this.tells) a.push(w); this.ws.send(JSON.stringify(a)); this.sent = { ...m, w, t: now, rest: same };
   }
   // Naughty mode. A rider's state is 0 chill, 1 fallen, 2 not on the road, 3 naughty, 4 naughty but safe for the moment. Only two riders in state 3 can hit each other, and the server checks that too. In a car, tuk-tuk or songthaew nobody falls: it is only jolted.
@@ -75,22 +74,22 @@ export class Friends {
     f.mesh = new THREE.Group(); f.tilt = new THREE.Group(); f.mesh.add(f.tilt); f.mesh.rotation.order = 'YXZ'; f.mesh.visible = false; f.tag = this.sign(f); f.tag.visible = false; this.scene.add(f.mesh, f.tag); this.all.set(q.id, f); return f;
   }
   wear(f, k) { // shows the friend in what they are in now. Their own scooter and the walker are kept for later, anything else is freed when they change
-    const old = f.form; if (old?.kind === k) return; if (old) { f.tilt.remove(old.group); if (old.kind !== OWN && old.kind !== FOOT) { this.free(old); delete f.forms[old.kind]; } } const R = sizeOf(k); f.what = k; f.long = R.len; f.wide = R.wide; f.high = R.tall; f.pitch = f.climb = 0; f.form = f.forms[k] ||= this.form(f, k); f.tilt.add(f.form.group);
+    const old = f.form, tone = f.tone || 0; if (old?.kind === k && (old.tone === tone || k === OWN || k === FOOT)) return; if (old) { f.tilt.remove(old.group); if (old.kind !== OWN && old.kind !== FOOT) { this.free(old); delete f.forms[old.kind]; } } const R = sizeOf(k); f.what = k; f.long = R.len; f.wide = R.wide; f.high = R.tall; f.pitch = f.climb = 0; f.form = f.forms[k] ||= this.form(f, k); f.tilt.add(f.form.group);
   }
   form(f, k) { // {kind, group, levels: [{to: up to this far away, make, fig: the same for the nearest three, o: the shape once it was seen}]}, nearest first
-    const group = new THREE.Group(), L = f.look, F = { kind: k, group, levels: [] }, level = (to, make, fig) => F.levels.push({ to, make, fig, o: null }), mesh = (g, shade) => { const m = new THREE.Mesh(g, this.mat); m.castShadow = !!shade; return m; }, solid = (fine, make, shade = fine) => { const b = new Build(fine); make(b); return mesh(b.geo(), shade); };
+    const group = new THREE.Group(), L = f.look, F = { kind: k, tone: f.tone || 0, group, levels: [] }, level = (to, make, fig) => F.levels.push({ to, make, fig, o: null }), mesh = (g, shade) => { const m = new THREE.Mesh(g, this.mat); m.castShadow = !!shade; return m; }, solid = (fine, make, shade = fine) => { const b = new Build(fine); make(b); return mesh(b.geo(), shade); };
     if (k === FOOT) {
       level(11, () => { F.fig = new Figure(this.mat).dress(L); for (const m of [...F.fig.arm, ...F.fig.fore]) m.castShadow = false; /* thin shadows that cost as much as the big ones */ return F.fig.root; }, 26); /* a figure takes nine draw calls, so only the nearest three are shown this way from afar */
       level(420, () => { F.walk = STEPS.map(w => { const b = new Build(); stroller(b, L, w); return b.geo(); }); return F.far = mesh(F.walk[2]); });
     } else if (RIDES[k].two) {
-      const n = k === OWN ? L.bike : 0, col = k === OWN ? f.color : PAINT[k] || f.color, all = b => { bikeStill(b, n, col); bikeRider(b, n, L, !b.fine); }; level(12, () => solid(true, all)); level(24, () => solid(false, all, true)); level(700, () => solid(false, b => distant(b, n, col, L)));
+      const n = k === OWN ? L.bike : 0, col = k === OWN ? f.color : paintOf(k, f.tone) || f.color, all = b => { bikeStill(b, n, col); bikeRider(b, n, L, !b.fine); }; level(12, () => solid(true, all)); level(24, () => solid(false, all, true)); level(700, () => solid(false, b => distant(b, n, col, L)));
     } else {
-      const S = this.shape(k), seat = (m, fine) => { if (k !== TUK) return m; const o = new THREE.Group(); o.add(m, solid(fine, b => { if (fine) tuktuk(b, 'driver', L); else { b.at(0, 0, .28); sitter(b, L); } })); return o; }; /* in the open tuk-tuk one sees who drives */ level(28, () => seat(mesh(S.near ||= S.make(true), 1), true)); level(700, () => seat(mesh(S.far ||= S.make(false)), false)); if (S.under) { F.under = S.under.clone(); group.add(F.under); }
+      const S = this.shape(k, F.tone), seat = (m, fine) => { if (k !== TUK) return m; const o = new THREE.Group(); o.add(m, solid(fine, b => { if (fine) tuktuk(b, 'driver', L); else { b.at(0, 0, .28); sitter(b, L); } })); return o; }; /* in the open tuk-tuk one sees who drives */ level(28, () => seat(mesh(S.near ||= S.make(true), 1), true)); level(700, () => seat(mesh(S.far ||= S.make(false)), false)); if (S.under) { F.under = S.under.clone(); group.add(F.under); }
     } return F;
   }
-  shape(k) { // a vehicle as it looks in traffic, shared by all friends and made when the first one is seen in it
-    let S = this.shapes.get(k); if (S) return S; S = { make: fine => { const b = new Build(fine); if (k === TUK) { tuktuk(b, 'body'); b.at(0, FORK.y, FORK.z); tuktuk(b, 'fork'); roadWheel(b, 2, FORK.y, .16); b.at(0, .28, -.95); axle(b, .62, .28, .22); } else build[k](b); const g = b.geo(); g.userData.shared = true; return g; } };
-    if (this.under) { S.under = this.under(RIDES[k].wide * 2.4, RIDES[k].len * 2.3); S.under.geometry.userData.shared = true; } this.shapes.set(k, S); return S;
+  shape(k, tone) { // a vehicle as it looks in traffic, shared by all friends and made when the first one is seen in it
+    const key = k + 10 * tone; let S = this.shapes.get(key); if (S) return S; S = { make: fine => { const b = new Build(fine); if (k === TUK) { tuktuk(b, 'body'); b.at(0, FORK.y, FORK.z); tuktuk(b, 'fork'); roadWheel(b, 2, FORK.y, .16); b.at(0, .28, -.95); axle(b, .62, .28, .22); } else build[k](b); const g = painted(b.geo(), k, tone); g.userData.shared = true; return g; } };
+    if (this.under) { S.under = this.under(RIDES[k].wide * 2.4, RIDES[k].len * 2.3); S.under.geometry.userData.shared = true; } this.shapes.set(key, S); return S;
   }
   free(F) { F.fig?.strip(); for (const g of F.walk || []) g.dispose(); bin(F.group); }
   sign(f) { // the name above the bike, the same size near and far
@@ -99,7 +98,7 @@ export class Friends {
   }
   undress(f) { this.scene.remove(f.mesh, f.tag); for (const k in f.forms) this.free(f.forms[k]); f.forms = {}; f.form = null; if (f.toy) { this.scene.remove(f.toy.root); bin(f.toy.root); f.toy.crash.gone(); f.toy = null; } f.tag.material.map.dispose(); f.tag.material.dispose(); }
   drop(id) { const f = this.all.get(id); if (!f) return; this.undress(f); this.all.delete(id); }
-  move(f, [t, x, z, y, h, v, lean, s, w]) { if (!f) return; t /= 1000; const now = performance.now() / 1000, L = f.S.at(-1); if (L && t <= L.t) { if (L.t - t > 5) { f.S = []; f.lag = Infinity; } else return; } const old = f.shown && f.S.length && this.where(f, now - f.lag - f.late); f.lag = Math.min(f.lag + .0005, now - t); f.heard = now; f.S.push({ t, x, z, y, h, v, lean, s, w: kindOf(w) }); if (f.S.length > 12) f.S.shift(); if (s !== 1) f.wild = s > 2; if (L) { const d = Math.hypot(x - L.x, z - L.z); if (d > .4 && d < 40) f.climb = Math.max(-.3, Math.min(.3, (y - L.y) / d * ((x - L.x) * Math.sin(h) + (z - L.z) * Math.cos(h) < 0 ? -1 : 1))); if (L.v - v > 5 && s > 2) this.jolt(f, L.v - v); }
+  move(f, [t, x, z, y, h, v, lean, s, w]) { if (!f) return; t /= 1000; const now = performance.now() / 1000, L = f.S.at(-1); if (L && t <= L.t) { if (L.t - t > 5) { f.S = []; f.lag = Infinity; } else return; } const old = f.shown && f.S.length && this.where(f, now - f.lag - f.late); f.lag = Math.min(f.lag + .0005, now - t); f.heard = now; f.S.push({ t, x, z, y, h, v, lean, s, w: kindOf(w) }); f.tone = toneOf(w); if (f.S.length > 12) f.S.shift(); if (s !== 1) f.wild = s > 2; if (L) { const d = Math.hypot(x - L.x, z - L.z); if (d > .4 && d < 40) f.climb = Math.max(-.3, Math.min(.3, (y - L.y) / d * ((x - L.x) * Math.sin(h) + (z - L.z) * Math.cos(h) < 0 ? -1 : 1))); if (L.v - v > 5 && s > 2) this.jolt(f, L.v - v); }
     if (old) { const n = this.where(f, now - f.lag - f.late); this.ease(f, old.x + f.e[0] - n.x, old.y + f.e[1] - n.y, old.z + f.e[2] - n.z, wrap(old.h + f.e[3] - n.h)); }
   }
   ease(f, x, y, z, h) { f.e = Math.hypot(x, z) > 12 ? [0, 0, 0, 0] : [x, y, z, h]; } // a correction is ridden out, not jumped
@@ -111,7 +110,7 @@ export class Friends {
   topple(f, w) { // the friend's scooter in parts and a jointed rider, made the first time they fall close by. On foot they fall without the scooter
     const foot = f.what === FOOT, p = f.S.findLast(q => q.s !== 1) || f.S.at(-1), how = f.how || { nx: -Math.sin(w.h), nz: -Math.cos(w.h), vn: p.v * .7, vx: 0, vz: 0 }, told = !!f.how; let T = f.toy; f.how = null;
     if (T?.kind !== f.what) {
-      if (T) { this.scene.remove(T.root); bin(T.root); } const part = make => { const b = new Build(true); make(b); const o = new THREE.Mesh(b.geo(), this.mat); o.castShadow = true; return o; }, root = new THREE.Group(), tilt = new THREE.Group(), n = f.what === OWN ? f.look.bike : 0, B = BIKES[n], col = f.what === OWN ? f.color : PAINT[f.what] || f.color, w1 = foot ? new THREE.Group() : part(b => bikeWheel(b, n, 0)), w2 = foot ? new THREE.Group() : part(b => bikeWheel(b, n, 1)); w1.position.set(0, B.front.r, B.front.z); w2.position.set(0, B.back.r, B.back.z);
+      if (T) { this.scene.remove(T.root); bin(T.root); } const part = make => { const b = new Build(true); make(b); const o = new THREE.Mesh(b.geo(), this.mat); o.castShadow = true; return o; }, root = new THREE.Group(), tilt = new THREE.Group(), n = f.what === OWN ? f.look.bike : 0, B = BIKES[n], col = f.what === OWN ? f.color : paintOf(f.what, f.tone) || f.color, w1 = foot ? new THREE.Group() : part(b => bikeWheel(b, n, 0)), w2 = foot ? new THREE.Group() : part(b => bikeWheel(b, n, 1)); w1.position.set(0, B.front.r, B.front.z); w2.position.set(0, B.back.r, B.back.z);
       if (!foot) tilt.add(part(b => bikeBody(b, n, col)), part(b => bikeFork(b, n, col)), w1, w2); root.add(tilt); root.rotation.order = 'YXZ'; this.scene.add(root); const crash = T?.crash || this.tumble(b => f.toy.kind === FOOT ? { x: crash.r.x, y: crash.r.y, z: crash.r.z, yaw: crash.r.yaw } : { x: b.x, y: b.y, z: b.z, yaw: f.h }, () => Math.max(0, 1 - f.far / 60)); if (!T) crash.dress(f.look); T = f.toy = { kind: f.what, root, tilt, w1, w2, rider: new THREE.Group(), crash };
     }
     const c = T.crash; T.tilt.rotation.z = w.lean; c.start({ bike: T, x: w.x, y: w.y, z: w.z, h: w.h, v: p.v, kind: foot ? 'bank' : 'friend', big: false, ...how });

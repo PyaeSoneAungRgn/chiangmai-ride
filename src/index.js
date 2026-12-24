@@ -38,8 +38,8 @@ export class Room extends DurableObject {
   webSocketMessage(ws, data) {
     const now = Date.now(), r = this.rate.get(ws) || { n: 0, t: now }; if (now - r.t > 1000) { r.n = 0; r.t = now; } this.rate.set(ws, r); if (++r.n > PER_SECOND) { if (r.n > PER_SECOND * 5) ws.close(4029, 'too many messages'); return; }
     if (typeof data !== 'string' || data.length > 260) return; let m; try { m = JSON.parse(data); } catch { return; } const me = ws.deserializeAttachment();
-    if (Array.isArray(m)) { // [time, x, z, height, heading, speed, lean, state, and what they ride: a kind of vehicle (0 to 7) or 9 on foot. Left out: their own scooter]
-      if (!me?.id || m.length < 8 || m.length > 9 || !m.every(Number.isFinite) || m.length > 8 && !(Number.isInteger(m[8]) && m[8] >= 0 && m[8] <= 9)) return; this.last.set(me.id, m); this.tell(JSON.stringify([me.id, ...m]), ws); return;
+    if (Array.isArray(m)) { // [time, x, z, height, heading, speed, lean, state, and what they ride: a kind of vehicle (0 to 7), and ten more for each number of its paint, or 9 on foot. Left out: their own scooter]
+      if (!me?.id || m.length < 8 || m.length > 9 || !m.every(Number.isFinite) || m.length > 8 && !(Number.isInteger(m[8]) && m[8] >= 0 && m[8] <= 79)) return; this.last.set(me.id, m); this.tell(JSON.stringify([me.id, ...m]), ws); return;
     }
     if (!m || typeof m !== 'object') return;
     if (m.hit) { // one rider ran into another: told to that rider, if both ride in Naughty mode (state 3) and are close

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const rnd = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const sm = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
 const T = new THREE.Matrix4(), QQ = new THREE.Quaternion(), EE = new THREE.Euler();
-export const shared = { t: { value: 0 }, day: { value: 1 }, noise: { value: null }, wet: { value: 0 }, sky: { value: new THREE.Color() } };
+export const shared = { walls: { value: null }, t: { value: 0 }, day: { value: 1 }, noise: { value: null }, wet: { value: 0 }, sky: { value: new THREE.Color() } };
 
 // One repeating picture holds four kinds of noise: r broad patches, g fine grain, b medium grain, a cracks.
 function noiseTexture() {
@@ -16,6 +16,37 @@ function noiseTexture() {
   const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return t;
 }
 
+// What buildings are made of. A face that carries one of these patterns has its number in the thousands of vK.x (STUFF in models.js), and in the rest how far along and up it a point is, in metres.
+// Patterns finer than a pixel fade out. shine: what gold, silver, bronze and glass mirror of the sky and the sun.
+const MADE = `vec2 q=vec2(vK.x-kind*1000.-500.,vK.y),fw=fwidth(q);float px=max(fw.x,fw.y),grain=(.74+.34*n1)*(.88+.24*n3);vec3 C=diffuseColor.rgb;
+  if(kind<1.5){vec2 b=q/vec2(.42,.14);b.x+=.5*mod(floor(b.y),2.);vec2 c=fract(b),e=min(c,1.-c)*vec2(.42,.14);float far=smoothstep(.03,.11,px),j=smoothstep(.002,.012+px*.5,min(e.x,e.y)),v=h2(floor(b));
+    vec3 B=C*(.60+.62*v)*mix(vec3(1.),vec3(1.2,.86,.72),step(.72,fract(v*7.3)));C=mix(mix(vec3(.40,.31,.25),B,j),C*.93,far);float st=texture2D(tN,vec2(q.x*.035,q.y*.017)).b*texture2D(tN,vec2(q.x*.11,q.y*.03)).b;C*=1.-.26*smoothstep(.24,.50,st);C*=.80+.42*n1;C*=.82+.18*smoothstep(0.,1.4,q.y);}
+  else if(kind<2.5){vec2 b=q/vec2(.30,.36);b.x+=.5*mod(floor(b.y),2.);vec2 c=fract(b);float far=smoothstep(.06,.26,px),v=h2(floor(b));float s=(1.12-.62*smoothstep(.62,.98,c.y))*(1.-.30*smoothstep(.34,.5,abs(c.x-.5)))*(.80+.40*v);C*=mix(s,.86+.10*v,far);C=mix(C,vec3(.10,.10,.07),.42*smoothstep(.46,.72,n1));C*=.86+.28*n3;}
+  else if(kind<3.5){float far=smoothstep(.04,.13,px),r=.5+.5*sin(q.x*31.4);C*=mix(.70+.42*r,.92,far);float seam=smoothstep(.02+px,.0,abs(fract(q.y/2.4)-.5)*2.4-1.16);C*=1.-.25*seam*(1.-far);C=mix(C,vec3(.24,.10,.045),.62*smoothstep(.50,.68,n1*.75+n3*.25));C*=.9+.2*n3;}
+  else if(kind<5.){vec3 V=normalize(vViewPosition),N=normalize(vNormal);float near=smoothstep(.10,.03,px);N=normalize(N+.13*near*vec3(sin(q.x*17.)*cos(q.y*17.),sin(q.y*17.)*cos(q.x*17.),0.));vec3 R=reflect(-V,N);vec3 D=(vec4(R,0.)*viewMatrix).xyz;
+    vec3 S=mix(vec3(.13,.10,.07),mix(vec3(.92,.93,.90),vec3(.42,.56,.78),smoothstep(.05,.8,D.y)),smoothstep(-.30,.22,D.y))*(.10+.90*uDay);C*=.80+.30*n1;shine=C*S*1.05;
+    #if NUM_DIR_LIGHTS>0
+    shine+=C*directionalLights[0].color*(.55*pow(max(dot(R,directionalLights[0].direction),0.),22.));
+    #endif
+    C*=.52;}
+  else if(kind<5.5){vec2 b=vec2(q.x,q.y/.17);float far=smoothstep(.04,.14,px),e=fract(b.y),v=h2(vec2(floor(b.y),floor(q.x/2.3+h2(vec2(floor(b.y),3.)))));C*=(.70+.44*v)*(.72+.56*texture2D(tN,vec2(q.x*.05,b.y*.171+v)).b);C*=mix(smoothstep(.0,.13,min(e,1.-e))*.55+.45,.9,far);}
+  else if(kind<6.5){float far=smoothstep(.022,.085,px);vec2 b=q/.8;b.x+=.5*mod(floor(b.y),2.);vec2 c=fract(b)-.5;float r=length(c),a=atan(c.y,c.x),petal=.30+.11*cos(a*6.),f=smoothstep(petal+.03,petal-.03,r)*(1.-.85*smoothstep(.10,.07,abs(r-.17))*step(.05,r)),v=smoothstep(.16,.42,abs(sin(q.x*13.+2.6*sin(q.y*9.))*sin(q.y*15.+2.6*sin(q.x*11.)))),m=max(f,v*.72*smoothstep(petal,petal+.07,r));C=mix(C*1.1,vec3(.60,.37,.055)*(.72+.55*max(f,v)),mix(m,.56,far))*grain*1.1;}
+  else if(kind<7.5){vec2 b=q/.62;b.x+=.5*mod(floor(b.y),2.);vec2 c=fract(b),e=min(c,1.-c)*.62;float far=smoothstep(.05,.2,px),v=h2(floor(b));C*=mix((.80+.34*v)*(.62+.38*smoothstep(.0,.014+px*.6,min(e.x,e.y))),.93,far);C*=.80+.36*n1;C*=.9+.2*n3;}
+  else if(kind<8.5){vec2 g=vec2(1.5,1.25),b=q/g,c=fract(b),e=min(c,1.-c)*g;float far=smoothstep(.12,.5,px),v=h2(floor(b)),bar=mix(smoothstep(.03,.045+px,min(e.x,e.y)),.94,far);vec3 V=normalize(vViewPosition),N=normalize(vNormal+(v-.5)*.035*(1.-far));vec3 R=reflect(-V,N);vec3 D=(vec4(R,0.)*viewMatrix).xyz;float fr=.30+.70*pow(1.-clamp(dot(V,N),0.,1.),3.);
+    float cl=smoothstep(.42,.62,texture2D(tN,D.xz/max(.25,D.y+.35)*.16).r);vec3 S=mix(vec3(.16,.17,.16),mix(vec3(.80,.86,.88),mix(vec3(.30,.47,.72),vec3(.92),cl),smoothstep(.04,.5,D.y)),smoothstep(-.06,.06,D.y))*(.05+.95*uDay);shine=S*fr*bar*(.5+.5*C);C=mix(vec3(.55),C*(.16+.12*v),bar);}
+  else if(kind<9.5){float far=smoothstep(.022,.085,px);vec2 b=q/.9;b.x+=.5*mod(floor(b.y),2.);vec2 c=fract(b)-.5;float r=length(c),petal=.31+.10*cos(atan(c.y,c.x)*8.),f=smoothstep(petal+.04,petal-.05,r)-.6*smoothstep(.09,.05,abs(r-.15)),v=sin(q.x*13.+2.6*sin(q.y*9.))*sin(q.y*15.+2.6*sin(q.x*11.));vec3 V=normalize(vViewPosition),N=normalize(vNormal);N=normalize(N+(1.-far)*vec3(c*(f>.5?.55:.12)+.10*v,0.));vec3 R=reflect(-V,N);vec3 D=(vec4(R,0.)*viewMatrix).xyz;vec3 S=mix(vec3(.12,.12,.13),mix(vec3(.95),vec3(.50,.62,.80),smoothstep(.05,.8,D.y)),smoothstep(-.35,.25,D.y))*(.10+.90*uDay);C*=mix(.74+.24*f+.10*v,.86,far);shine=C*S*.66;
+    #if NUM_DIR_LIGHTS>0
+    shine+=C*directionalLights[0].color*(.32*pow(max(dot(R,directionalLights[0].direction),0.),18.));
+    #endif
+    C*=.50;}
+  else if(kind<10.5){float st=texture2D(tN,vec2(q.x*.05,q.y*.024)).b*texture2D(tN,vec2(q.x*.16,q.y*.05)).b;C*=grain*1.06;C=mix(C,C*vec3(.44,.43,.38),smoothstep(.22,.52,st)*.72);C*=.84+.30*texture2D(tN,q*.03+.3).r;C=mix(C,vec3(.36,.19,.11),.62*smoothstep(.62,.74,texture2D(tN,q*.037).r));}
+  else if(kind<11.5){float w=fract(q.x/.56),a=px/.56,s=smoothstep(.25-a,.25+a,abs(w-.5));C=mix(mix(C,vec3(.86,.84,.78),s),mix(C,vec3(.86,.84,.78),.5),smoothstep(.2,.7,a))*(.84+.24*n1);}
+  else{vec3 V=normalize(vViewPosition),N=normalize(vNormal),R=reflect(-V,N);vec3 D=(vec4(R,0.)*viewMatrix).xyz;vec3 S=mix(vec3(.10,.09,.08),mix(vec3(.80,.82,.80),vec3(.36,.46,.60),smoothstep(.05,.8,D.y)),smoothstep(-.2,.25,D.y))*(.10+.90*uDay);C=mix(C,vec3(.13,.20,.15),.45*smoothstep(.48,.66,n1));shine=C*S*.55;
+    #if NUM_DIR_LIGHTS>0
+    shine+=C*directionalLights[0].color*(.30*pow(max(dot(R,directionalLights[0].direction),0.),16.));
+    #endif
+    C*=.72;}
+  diffuseColor.rgb=C;`;
 const COLOUR = {
   ground: `float n1=(texture2D(tN,tq*.028).r+texture2D(tN,tq.yx*.011+.3).r)*.5,n2=texture2D(tN,tq*.12).b,n3=texture2D(tN,tq*.31).g;
     float away=smoothstep(260.,620.,-vViewPosition.z),leafy=smoothstep(.0,.05,diffuseColor.g-diffuseColor.r);
@@ -31,23 +62,22 @@ const COLOUR = {
     vec3 as=vec3(.150,.147,.142)*(.50+.62*n3+.32*n2);as*=.70+.55*n1;as*=1.-.18*wear*(.5+n1);as*=1.-.22*smoothstep(.56,.60,texture2D(tN,tq*.013+.4).r);as*=1.-.55*ck;
     diffuseColor.rgb=mix(as,diffuseColor.rgb*(.62+.28*n1+.32*n3)*(1.-.3*ck),paint*(.86+.14*n2));hgt=n3*.012-ck*.012;`,
   wall: `float n1=texture2D(tN,tq*.085).r,n3=texture2D(tN,tq*.5).g,st=texture2D(tN,vec2(tq.x*.11,tq.y*.008)).b*texture2D(tN,vec2(tq.x*.31,tq.y*.017)).b;
-    vec3 dirt=vec3(1.)-vec3(.42,.44,.48)*smoothstep(.27,.50,st)*.8;vec2 cu=vMapUv*4.;float fl=floor(cu.y),shop=0.;vec2 fr=fract(cu);
-    if(fl>-.5&&fl<.5&&vW.y<352.){float id=fract(sin(floor(cu.x)*12.9+dot(vColor.rgb,vec3(91.7,37.3,53.1)))*437.5);float inx=step(.07,fr.x)*step(fr.x,.93)*step(fr.y,.80);float edge=smoothstep(.0,.03,min(fr.x-.07,.93-fr.x))*smoothstep(.0,.03,.80-fr.y);
-      vec3 wallc=vColor.rgb*vec3(.93);vec3 sh=id<.25?vec3(.50,.52,.52):id<.45?vec3(.20,.29,.36):id<.6?vec3(.42,.40,.34):vec3(0.);float rib=.74+.26*smoothstep(-.4,.5,sin(fr.y*150.));
-      if(id<.6)sh*=mix(rib,.87,smoothstep(.004,.02,fwidth(fr.y)));else{float in1=texture2D(tN,vec2(fr.x*.09+id,fr.y*.06)).b;sh=vec3(.045,.05,.052)+vec3(.20,.13,.07)*smoothstep(.42,.75,in1)*(1.-fr.y);sh+=step(abs(fr.x-.5),.012)*.25;shop=inx;}
-      diffuseColor.rgb=mix(wallc,sh*(.35+.65*edge),inx);dirt=mix(dirt,vec3(1.),shop);}
-    diffuseColor.rgb*=dirt*(.78+.34*n1);diffuseColor.rgb*=.93+.14*n3;diffuseColor.rgb*=.72+.28*smoothstep(-.02,.09,cu.y*.25+.0);hgt=n3*.004;`,
-  plain: `float n1=texture2D(tN,tq*.12).r,n3=texture2D(tN,tq*.55).g;diffuseColor.rgb*=(.72+.38*n1)*(.86+.28*n3);hgt=n3*.006;`,
+    vec3 dirt=vec3(1.)-vec3(.42,.44,.48)*smoothstep(.29,.52,st)*.5;float fk=floor(vU.x/64.),front=mod(fk,8.);vec2 cu=vec2(vU.x-fk*64.,vU.y);float fl=floor(cu.y);vec4 room;vec3 lit;
+    if(fl>-.5&&fl<.5&&vW.y<352.){float id=floor(fract(sin(floor(cu.x)*12.9+fk*3.1)*437.5)*16.);room=textureGrad(tW,vec3((vec2(mod(id,4.),floor(id*.25))+clamp(fract(cu),.004,.996))*.25,4.),dFdx(cu)*.25,dFdy(cu)*.25);if(front>2.5)diffuseColor.rgb=vec3(.80,.77,.70);lit=(.05+1.5*room.rgb)*mix(vec3(1.),vec3(.92,1.18,1.62),step(8.5,mod(id*7.,11.)));room.rgb*=1.-.34*room.a;dirt=mix(dirt,vec3(1.),room.a);}
+    else{room=texture(tW,vec3(cu*.25,front));float h=fract(sin(floor(cu.x)*7.3+fl*31.7+fk*5.3)*437.5);lit=(.30+.95*room.rgb)*mix(vec3(1.),vec3(.88,1.15,1.6),step(.74,h))*(.55+.75*fract(h*7.));}
+    diffuseColor.rgb=room.rgb*mix(vec3(1.),diffuseColor.rgb,clamp(min(room.r,min(room.g,room.b))*1.6-.1,0.,1.));diffuseColor.rgb*=dirt*(.78+.34*n1);diffuseColor.rgb*=.93+.14*n3;diffuseColor.rgb*=.72+.28*smoothstep(-.02,.09,cu.y*.25);hgt=n3*.004;`,
+  plain: `float n1=texture2D(tN,tq*.12).r,n3=texture2D(tN,tq*.55).g,kind=floor(vK.x*.001);if(kind<.5)diffuseColor.rgb*=(.72+.38*n1)*(.86+.28*n3);else{${MADE}}hgt=n3*.006;`,
 };
 const uses = s => { s.uniforms.tN = shared.noise; s.uniforms.uT = shared.t; s.uniforms.uDay = shared.day; };
 // A matt surface with its own grain. `bump` lets the light catch the grain on faster devices.
 export function surface(kind, opts, bump) {
   const m = new THREE.MeshLambertMaterial(opts); m.customProgramCacheKey = () => kind + (bump ? 1 : 0);
   m.onBeforeCompile = s => {
-    uses(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vNn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;vNn=normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vNn;uniform sampler2D tN;').replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 aw=abs(vNn);vec2 tq=aw.y>.6?vW.xz:(aw.x>aw.z?vW.zy:vW.xy);float hgt=0.;${COLOUR[kind]}`);
-    if (kind === 'wall') s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(fl>-.5&&fl<.5&&vW.y<352.)totalEmissiveRadiance=emissive*shop*.55*(1.-fr.y*.6);');
+    const made = kind === 'plain', wall = kind === 'wall', own = made ? 'varying vec2 vK;' : wall ? 'varying vec2 vU;' : ''; uses(s); if (wall) s.uniforms.tW = shared.walls; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW,vNn;${own}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvW=position;vNn=normal;${made ? 'vK=uv;' : wall ? 'vU=uv;' : ''}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW,vNn;uniform sampler2D tN;${own}${wall ? 'uniform sampler2DArray tW;' : ''}${made ? 'uniform float uDay;float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}' : ''}`).replace('#include <color_fragment>', `#include <color_fragment>
+      ${made ? 'vec3 shine=vec3(0.);' : ''}vec3 aw=abs(vNn);vec2 tq=aw.y>.6?vW.xz:(aw.x>aw.z?vW.zy:vW.xy);float hgt=0.;${COLOUR[kind]}`);
+    if (made) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=shine;\n#include <opaque_fragment>');
+    if (wall) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=emissive*lit*room.a;');
     if (bump) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {vec3 X=dFdx(-vViewPosition),Y=dFdy(-vViewPosition),r1=cross(Y,normal),r2=cross(normal,X);float dt=dot(X,r1);vec3 gr=sign(dt)*(dFdx(hgt)*r1+dFdy(hgt)*r2);normal=normalize(abs(dt)*normal-gr*smoothstep(60.,15.,-vViewPosition.z));}`);
   }; return m;

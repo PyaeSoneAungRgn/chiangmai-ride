@@ -18,5 +18,7 @@ export const FEEL = [
   { ...car, top: .88, gas: 2.1, ease: 1.5, brake: 5.2, coast: 3.4, quick: .6, grip: 2.7, R: 5, hold: 4.4, bend: 6, side: 3.8, turn: [7.2, 5.4, 3.4], round: 2.6, cam: 1.5, high: 1.34, weight: 2.6, hurt: 5, tell: 'Heavy. Brake early.' }, // songthaew
   scooter, scooter, car,
   { ...car, top: .7, gas: 3, ease: 2.2, brake: 6.5, coast: 4.4, quick: 1.4, grip: 3.6, R: 2.5, hold: 5.6, bend: 3.6, side: 5, turn: [7.4, 5.8, 4.2], round: 3.2, cam: 1.24, high: 1.18, weight: 1.3, hurt: 3, tell: 'Slow, and it turns on a coin. It tips in bends.' }, // tuk-tuk
-  scooter, car, own,
+  scooter,
+  { ...car, top: 1.04, gas: 3.6, ease: 2.3, brake: 7.6, coast: 4.6, quick: .76, grip: 3.3, R: 4.8, hold: 5.4, bend: 5.6, side: 4.6, turn: [8.2, 6.1, 3.8], round: 2.9, cam: 1.46, high: 1.28, weight: 2.2, hurt: 5, tell: 'Strong, and full of cabbages.' }, // pickup
+  own,
 ];

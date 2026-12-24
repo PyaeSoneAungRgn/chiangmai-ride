@@ -184,7 +184,7 @@ const M4 = new THREE.Matrix4(), HIP = [.92, -.2], over = (d, y, z) => new THREE.
 export const headAt = n => { const P = of(n).sit; if (!P) return [1.6, -.13]; const e = headOf(P.lean - .12, ...P.hip).elements; return [1.6 * e[5] - .13 * e[9] + e[13], 1.6 * e[6] - .13 * e[10] + e[14]]; }; // where the head is: [up, forward]
 export function bikeRider(b, n, L, coarse) {
   const P = of(n).sit; if (!P) { sat(b, L, coarse); return; }
-  const d = P.lean - .12, was = b.base.clone(), [hy, hz] = P.hip, A = over(d, hy, hz); seated(b, L, coarse, P, V3(.2, 1.38, -.16).applyMatrix4(A), A); b.base.copy(was).multiply(A); bag(b, 0, 1.18, -.44, .1, L); b.base.copy(was).multiply(headOf(d, hy, hz)); helmet(b, 0, 1.6, -.13, L); b.base.copy(was);
+  const d = P.lean - .12, was = b.base.clone(), [hy, hz] = P.hip, A = over(d, hy, hz); seated(b, L, coarse, P, V3(.193, 1.328, -.17).applyMatrix4(A), A); b.base.copy(was).multiply(A); bag(b, 0, 1.18, -.44, .1, L); b.base.copy(was).multiply(headOf(d, hy, hz)); helmet(b, 0, 1.6, -.13, L); b.base.copy(was);
 }
 export function bikeFar(b, n, col, sit) { // from far away, with sit() for the rider: a handful of plain blocks
   const K = of(n), was = b.base.clone(); for (const [w, t] of [[K.front, .12], [K.back, .14]]) b.box(RUBBER, 0, .01, w.z, t, w.r * 1.94, w.r * 1.94); K.far(b, col); if (K.sit) b.base.copy(was).multiply(over(K.sit.lean * .8, ...K.sit.hip)); sit(b); b.base.copy(was);
