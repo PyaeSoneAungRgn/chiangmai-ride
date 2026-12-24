@@ -8,6 +8,8 @@ export const i16 = async b => { const u = await unpack(b), n = u.length / 2, o =
 const i32 = async b => { const u = await unpack(b), n = u.length / 4, o = new Int32Array(n); for (let i = 0; i < n; i++) o[i] = u[i] | u[i + n] << 8 | u[i + 2 * n] << 16 | u[i + 3 * n] << 24; return o; };
 export const get = f => fetch('data/' + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
 export const CELL = 160, HILL = 352; // metres; above HILL the roads are mountain roads
+
+import { t, nm } from './lang.js';
 const ONE = 1, BRIDGE = 2, LINK = 4, RAISED = 16, SHUT = 32;
 export const F = { ONE, BRIDGE, LINK, RAISED, SHUT };
 const SPEED = [20, 17, 14.5, 12.5, 10.5, 8.5, 5.5, 5]; // metres a second, for choosing routes
@@ -45,7 +47,8 @@ export class City {
   style(e) { const c = this.c[e], f = this.f[e]; return c === 7 ? 5 : f & LINK || c > 4 ? 0 : this.top[e] ? (c > 3 || f & ONE ? 0 : 3) : c === 4 ? 4 : f & ONE ? 2 : 1; }
   moto(e) { const s = this.style(e); return s === 1 || s === 2 ? (this.c[e] > 2 ? 1.6 : 2) : 0; }
   name(e) { const n = this.n[e]; return n < 0 ? null : this.names[n]; }
-  title(e) { const n = this.name(e); return n ? n[0] || n[1] : this.f[e] & LINK ? 'Slip road' : ['Highway', 'Main road', 'Main road', 'Local road', 'Country lane', 'Side street', 'Small lane', 'Dirt track'][this.c[e]]; }
+  both(e) { const n = this.name(e); return n ? { name: n[0] || n[1], th: n[1] || '' } : { name: this.f[e] & LINK ? 'Slip road' : ['Highway', 'Main road', 'Main road', 'Local road', 'Country lane', 'Side street', 'Small lane', 'Dirt track'][this.c[e]], th: '', plain: true }; } // the name of a road in both languages
+  title(e) { const b = this.both(e); return b.plain ? t(b.name) : nm(b); }
   far(e, v) { return this.a[e] === v ? this.b[e] : this.a[e]; }
   around(v) { return this.adj.subarray(this.adjAt[v], this.adjAt[v + 1]); }
   leave(e, v) { // direction of an edge as it leaves a junction

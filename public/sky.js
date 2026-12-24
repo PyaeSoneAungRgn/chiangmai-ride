@@ -1,4 +1,5 @@
 // The time and the weather in Chiang Mai: where the sun really is, the live weather, rain, and the lights people switch on.
+import { t as say } from './lang.js';
 import * as THREE from 'three';
 import { shared } from './real.js';
 
@@ -36,8 +37,8 @@ export class Weather {
     catch { this.lost = true; if (this.live && Date.now() - this.live.at > 3 * 3600000) this.live = null; } clearTimeout(t); this.busy = false; this.told();
   }
   aim() { const k = this.pick(); return k === 'live' ? this.live ? fromLive(this.live) : KINDS.clear : KINDS[k] || KINDS.clear; }
-  text() { const k = this.pick(); return k !== 'live' ? { clear: 'Clear', cloudy: 'Cloudy', mist: 'Mist', rain: 'Rain', storm: 'Storm' }[k] : this.live ? `${Math.round(this.live.temp)}°, ${this.live.code >= 95 ? 'thunderstorm' : WORDS[this.live.code] || 'rain'}` : ''; }
-  about() { return this.live ? `Right now in Chiang Mai: ${this.text()}. Live follows it.` : this.lost ? 'The live weather can’t be reached here, so Live shows a clear sky.' : 'Live follows the real weather in Chiang Mai.'; }
+  text() { const k = this.pick(); return k !== 'live' ? say({ clear: 'Clear', cloudy: 'Cloudy', mist: 'Mist', rain: 'Rain', storm: 'Storm' }[k]) : this.live ? `${Math.round(this.live.temp)}°, ${say(this.live.code >= 95 ? 'thunderstorm' : WORDS[this.live.code] || 'rain')}` : ''; }
+  about() { return this.live ? say('Right now in Chiang Mai: {0}. Live follows it.', this.text()) : this.lost ? say('The live weather can’t be reached here, so Live shows a clear sky.') : say('Live follows the real weather in Chiang Mai.'); }
   jump() { this.first = true; }
   step(dt, calm) { // eases from one weather to the next
     const a = this.aim(), n = this.now, k = this.first ? 1 : 1 - Math.exp(-dt / 5); for (const i in a) n[i] += (a[i] - n[i]) * k; const w = clamp(n.rain * 2.2, 0, 1); this.wet += (w - this.wet) * (this.first ? 1 : 1 - Math.exp(-dt / (w > this.wet ? 9 : 45))); this.first = false; this.flash *= Math.exp(-dt * 5); this.boom = false;
