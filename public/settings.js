@@ -1,10 +1,11 @@
 // Everything the player can change: shortcuts, riding, picture, sound and what is on the screen. Kept in this browser.
 import { TIMES } from './sky.js';
 import { t as say } from './lang.js';
+import { STATIONS } from './radio.js';
 const ACTIONS = [
   ['up', 'Faster', ['ArrowUp', 'KeyW']], ['down', 'Slower and stop', ['ArrowDown', 'KeyS']], ['left', 'Steer left', ['ArrowLeft', 'KeyA']], ['right', 'Steer right', ['ArrowRight', 'KeyD']],
   ['stop', 'Stop at a famous place, take the photo', ['Space', 'KeyF']], ['photo', 'Photo anywhere', ['KeyP', '']], ['map', 'Map', ['KeyN', '']], ['time', 'Change the time of day', ['KeyT', '']],
-  ['sound', 'Sound on or off', ['KeyM', '']], ['settings', 'Settings', ['KeyO', '']], ['pause', 'Pause', ['Escape', 'Enter']],
+  ['radio', 'Change the radio station', ['KeyR', '']], ['sound', 'Sound on or off', ['KeyM', '']], ['settings', 'Settings', ['KeyO', '']], ['pause', 'Pause', ['Escape', 'Enter']],
 ];
 const seg = (id, name, note, opts, start) => ({ id, name, note, opts, start }), slider = (id, name, note, start) => ({ id, name, note, slider: true, start });
 const PAGES = {
@@ -24,7 +25,9 @@ const PAGES = {
     seg('quality', 'Picture quality', 'Auto keeps your device cool. High is sharper but makes it work much harder.', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'auto'),
     seg('fps', 'Smoothness', 'Pictures a second. 40 keeps your device cooler. 60 is smoother but about half as much work again.', [[40, '40'], [60, '60']], 40),
     seg('cam', 'Camera', 'How far behind the bike it follows', [[.78, 'Near'], [1, 'Normal'], [1.4, 'Far']], 1)] },
-  sound: { name: 'Sound', rows: [slider('all', 'All sound', '', 100), slider('music', 'Music', '', 100), slider('fx', 'Bike, wind and crickets', '', 100)] },
+  sound: { name: 'Sound', rows: [
+    seg('radio', 'Radio station', 'Made-up stations, with music written for this game. Auto plays the slow one, and the fast one in Naughty mode.', [['auto', 'Auto'], ...STATIONS.map(s => [s.id, s.name]), ['off', 'Radio off']], 'auto'),
+    slider('all', 'All sound', '', 100), slider('music', 'Radio', '', 100), slider('fx', 'Bike, wind and crickets', '', 100)] },
   screen: { name: 'Screen', rows: [
     seg('lang', 'Language', 'Street and place names change too, where the map has them', [['en', 'English'], ['th', 'ไทย']], /^th/i.test(navigator.language) ? 'th' : 'en'),
     seg('mini', 'Small map', '', [[1, 'Show'], [0, 'Hide']], 1),

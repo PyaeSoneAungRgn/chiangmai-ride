@@ -1,4 +1,4 @@
-// All sound is made in the browser: a slow four-chord loop, plucked strings, a soft engine and evening crickets.
+// The engine, wind, crickets, rain and crashes are made in the browser. Music comes from radio.js; the four-chord loop here only plays if a station can't load.
 export class Sound {
   constructor() { this.on = true; this.ctx = null; this.vol = { all: 1, music: 1, fx: 1 }; }
   start() {
@@ -7,7 +7,7 @@ export class Sound {
     const c = this.ctx = new A(); this.master = c.createGain(); this.master.gain.value = this.level(); const comp = c.createDynamicsCompressor(); this.master.connect(comp).connect(c.destination);
     // the room around the music: four soft echoes that feed back into themselves, far less work than a recorded room
     this.verb = c.createGain(); this.verb.gain.value = .3; for (const [t, side] of [[.0797, -.7], [.1091, .7], [.1373, -.35], [.1733, .35]]) { const d = c.createDelay(.3), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner?.(); d.delayTime.value = t; f.type = 'lowpass'; f.frequency.value = 2600; g.gain.value = .72; this.verb.connect(d); d.connect(f).connect(g).connect(d); if (p) { p.pan.value = side; f.connect(p).connect(this.master); } else f.connect(this.master); }
-    this.music = c.createGain(); this.music.gain.value = .55 * this.vol.music; this.fx = c.createGain(); this.fx.gain.value = this.vol.fx; this.fx.connect(this.master); this.music.connect(this.master); this.music.connect(this.verb);
+    this.music = c.createGain(); this.music.gain.value = .55 * this.vol.music; this.fx = c.createGain(); this.fx.gain.value = this.vol.fx; this.fx.connect(this.master); this.music.connect(this.master); this.music.connect(this.verb); this.radio = c.createGain(); this.radio.gain.value = .8 * this.vol.music; this.radio.connect(this.master);
     // engine
     this.eg = c.createGain(); this.eg.gain.value = 0; const lp = this.lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; this.o1 = c.createOscillator(); this.o1.type = 'sawtooth'; this.o2 = c.createOscillator(); this.o2.type = 'triangle'; this.o1.connect(lp); this.o2.connect(lp); lp.connect(this.eg).connect(this.fx); this.o1.start(); this.o2.start();
     // wind
@@ -20,7 +20,7 @@ export class Sound {
   }
   note(f, t, len, vol, type = 'triangle', cut = 1800) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), l = c.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = cut; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + (len > 2 ? .7 : .008)); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(l).connect(g).connect(this.music); o.start(t); o.stop(t + len + .05); }
   tick() {
-    const c = this.ctx; if (c.state !== 'running') return; if (this.next < c.currentTime) this.next = c.currentTime + .05; const hz = m => 440 * 2 ** ((m - 69) / 12), step = 60 / 74 / 2;
+    const c = this.ctx; if (!this.loop || !this.on || c.state !== 'running') return; if (this.next < c.currentTime) this.next = c.currentTime + .05; const hz = m => 440 * 2 ** ((m - 69) / 12), step = 60 / 74 / 2;
     const chords = [[53, 60, 64, 69], [52, 59, 62, 67], [50, 57, 60, 65], [48, 55, 59, 64]], pent = [72, 74, 76, 79, 81, 84, 86];
     while (this.next < c.currentTime + .4) {
       const t = this.next, b = this.beat % 16, ch = chords[(this.beat / 16 | 0) % 4];
@@ -48,5 +48,5 @@ export class Sound {
   ease(t) { if (this.ctx) this.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, t); }
   set(on) { this.on = on; this.ease(.15); }
   hush(q) { this.quiet = q; this.ease(.3); }
-  volume(v) { this.vol = { all: v.all / 100, music: v.music / 100, fx: v.fx / 100 }; if (!this.ctx) return; const t = this.ctx.currentTime; this.music.gain.setTargetAtTime(.55 * this.vol.music, t, .1); this.fx.gain.setTargetAtTime(this.vol.fx, t, .1); this.ease(.1); }
+  volume(v) { this.vol = { all: v.all / 100, music: v.music / 100, fx: v.fx / 100 }; if (!this.ctx) return; const t = this.ctx.currentTime; this.music.gain.setTargetAtTime(.55 * this.vol.music, t, .1); this.radio.gain.setTargetAtTime(.8 * this.vol.music, t, .1); this.fx.gain.setTargetAtTime(this.vol.fx, t, .1); this.ease(.1); }
 }
