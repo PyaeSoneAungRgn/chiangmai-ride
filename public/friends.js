@@ -14,20 +14,26 @@ function distant(b, col, L) { // a friend further off: a handful of plain blocks
 }
 const BALL = new THREE.IcosahedronGeometry(1, 1), at = new THREE.Vector3();
 export class Friends {
-  constructor(o) { Object.assign(this, o); this.all = new Map(); this.code = null; this.state = 'off'; this.key = newCode() + newCode(); setInterval(() => this.send(), 200); } // o: {scene, mat, mine(), hello(), event(kind, friend), hitBy(friend, how), tumble(home, near), light}
+  constructor(o) { Object.assign(this, o); this.all = new Map(); this.code = null; this.state = 'off'; this.you = this.host = 0; setInterval(() => this.send(), 200); // the key says that this is the same player after a lost connection or a reload
+    try { this.key = sessionStorage.getItem('chiangmai-rider') || newCode() + newCode(); sessionStorage.setItem('chiangmai-rider', this.key); } catch { this.key = newCode() + newCode(); }
+  } // o: {scene, mat, mine(), hello(), event(kind, friend), hitBy(friend, how), tumble(home, near), plan() the settings for a new room, ruled(code, age) the room's settings}
   get list() { return [...this.all.values()]; }
   get out() { return this.list.filter(f => f.shown); } // those who are on the road now
+  get lead() { return this.state === 'on' && this.host === this.you; } // whether this player chooses the room's settings
+  get chief() { return this.all.get(this.host)?.name || ''; }
+  change() { if (this.lead) this.ws.send(JSON.stringify(this.plan())); }
+  static async peek(code) { const r = await fetch('/room/' + code, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(r.status); return r.json(); } // who is in a room and how it is set, before joining
   join(code) { this.leave(true); this.code = code; this.tries = 0; this.state = 'joining'; this.open(); }
   open() {
     clearTimeout(this.timer); const code = this.code, ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/room/${code}`); this.sent = null;
-    this.timer = setTimeout(() => ws.close(), 9000); ws.onopen = () => ws.send(JSON.stringify({ ...this.hello(), k: this.key }));
+    this.timer = setTimeout(() => ws.close(), 9000); ws.onopen = () => ws.send(JSON.stringify({ ...this.hello(), ...this.plan(), k: this.key }));
     ws.onmessage = e => { if (ws === this.ws) this.hear(JSON.parse(e.data)); };
     ws.onclose = e => {
       if (ws !== this.ws) return; clearTimeout(this.timer); this.ws = null; const was = this.state; if (e.code === 4008 || e.code === 4001 || was === 'joining' && this.tries > 1) { this.leave(true); this.event(e.code === 4008 ? 'full' : e.code === 4001 ? 'elsewhere' : 'failed'); return; }
       if (was === 'on') { this.state = 'lost'; this.event('lost'); } this.timer = setTimeout(() => this.open(), Math.min(30000, 700 * 2 ** this.tries++));
     };
   }
-  leave(quiet) { clearTimeout(this.timer); const ws = this.ws; this.ws = null; ws?.close(); for (const id of [...this.all.keys()]) this.drop(id); this.code = null; this.state = 'off'; if (!quiet) this.event('left'); }
+  leave(quiet) { clearTimeout(this.timer); const ws = this.ws; this.ws = null; ws?.close(); for (const id of [...this.all.keys()]) this.drop(id); this.code = null; this.state = 'off'; this.you = this.host = 0; if (!quiet) this.event('left'); }
   again() { if (this.ws?.readyState === 1 && this.state === 'on') this.ws.send(JSON.stringify(this.hello())); } // a new name or colour
   send() {
     if (this.state !== 'on' || this.ws?.readyState !== 1) return; const m = this.mine(), now = performance.now(), s = this.sent, same = s && Math.abs(m.x - s.x) + Math.abs(m.z - s.z) < .05 && m.f === s.f && Math.abs(m.h - s.h) < .02; if (same && now - s.t < (s.rest ? 5000 : 0)) return;
@@ -40,10 +46,13 @@ export class Friends {
   hit(f, how) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ hit: f.id, a: how.map(v => Math.round(v * 100) / 100) })); }
   hear(m) {
     if (Array.isArray(m)) { this.move(this.all.get(m[0]), m.slice(1)); return; }
-    if (m.you) { clearTimeout(this.timer); const back = this.state === 'lost'; for (const id of [...this.all.keys()]) if (!m.all.some(q => q.id === id)) this.drop(id); for (const q of m.all) { this.meet(q); if (q.p) this.move(this.all.get(q.id), q.p); } this.state = 'on'; this.tries = 0; this.event(back ? 'back' : 'joined'); }
-    else if (m.hit) { const f = this.all.get(m.hit); if (f) this.hitBy(f, m.a); }
+    const led = this.lead; if (m.h) this.host = m.h;
+    if (m.you) { this.you = m.you; clearTimeout(this.timer); const back = this.state === 'lost'; for (const id of [...this.all.keys()]) if (!m.all.some(q => q.id === id)) this.drop(id); for (const q of m.all) { this.meet(q); if (q.p) this.move(this.all.get(q.id), q.p); } this.state = 'on'; this.tries = 0; if (m.r) this.ruled(m.r, m.t); this.event(back ? 'back' : 'joined'); return; }
+    if (m.r) { this.ruled(m.r, m.t, true); return; }
+    if (m.hit) { const f = this.all.get(m.hit); if (f) this.hitBy(f, m.a); }
     else if (m.in) { const f = this.meet(m.in); this.event(m.in.new ? 'in' : 'changed', f); }
     else if (m.out) { const f = this.all.get(m.out); this.drop(m.out); if (f) this.event('out', f); }
+    if (this.lead && !led) this.event('lead');
   }
   meet(q) {
     let f = this.all.get(q.id); if (f && f.name === q.n && f.c === q.c && f.l === q.l) return f; const was = f; if (f) this.undress(f); f = { id: q.id, S: [], lag: Infinity, late: LATE, e: [0, 0, 0, 0], ...was, fell: false, toy: null, name: q.n, c: q.c, l: q.l, look: paints(decode(q.l, q.c)) }; f.color = f.look.scooter;

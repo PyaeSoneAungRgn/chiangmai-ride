@@ -3,7 +3,7 @@
 A relaxed 3D motorcycle game in the browser, on the real streets of Chiang Mai: about 7,400 km of road, from the old city to the temple on Doi Suthep.
 
 - `public/` is the whole game. It is plain JavaScript with three.js included, so there is no build step.
-- `src/index.js` runs the rooms for riding together, with Durable Objects. It only passes positions between up to 8 riders and stores nothing.
+- `src/index.js` runs the rooms for riding together, with Durable Objects. It passes positions between up to 8 riders and the room settings that the host chose. It stores nothing.
 - `map-data/` holds the scripts that made the files in `public/data/`, and the test scripts. They have paths from the machine they were written on.
 
 ## Run it

@@ -31,7 +31,7 @@ export class Dresser {
   }
   picture() { // drawn with the game's own renderer, copied to the panel, and then the game's picture is put back
     const c = this.$('dressPic'), r = this.renderer, v = r.domElement; if (this.$('dress').hidden || !c.clientWidth) return; this.dressed(); const k = Math.min(devicePixelRatio || 1, 2, v.width / c.clientWidth, v.height / c.clientHeight), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k), p = r.getPixelRatio();
-    const [y, z, d] = VIEW[this.page], far = d * Math.max(1, (this.page === 'scooter' ? .92 : .8) / (w / h)), a = this.turn; this.cam.aspect = w / h; this.cam.position.set(Math.sin(a) * far, y + far * .16, z + Math.cos(a) * far); this.cam.lookAt(0, y, z); this.cam.updateProjectionMatrix();
+    const tall = this.page === 'helmet' && [6, 8].includes(this.look().hat) ? 1 : 0, [y0, z, d0] = VIEW[this.page], y = y0 + tall * .1, d = d0 + tall * .4, far = d * Math.max(1, (this.page === 'scooter' ? .92 : .8) / (w / h)), a = this.turn; this.cam.aspect = w / h; this.cam.position.set(Math.sin(a) * far, y + far * .16, z + Math.cos(a) * far); this.cam.lookAt(0, y, z); this.cam.updateProjectionMatrix();
     r.setRenderTarget(null); r.setViewport(0, 0, w / p, h / p); r.setScissor(0, 0, w / p, h / p); r.setScissorTest(true); r.render(this.scene, this.cam); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } c.getContext('2d').drawImage(v, 0, v.height - h, w, h, 0, 0, w, h);
     r.setScissorTest(false); r.setViewport(0, 0, v.width / p, v.height / p); this.again();
   }
