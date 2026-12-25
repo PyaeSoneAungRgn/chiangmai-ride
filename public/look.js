@@ -18,7 +18,7 @@ export const PARTS = [
   ['bag', 'On the back', names('Nothing', 'Backpack', 'Guitar', 'Delivery box'), 'rider'],
   ['bike', 'Motorbike', names('City scooter', 'Cub', 'Big scooter', 'Trail bike', 'Roadster', 'Sport bike'), 'scooter'], // their shapes are in bikes.js, in the same order
 ];
-// What has to be bought with baht. Everything else is free.
+// What has to be bought with Trip Coins. Everything else is free.
 export const PRICE = { hat: { 9: 120, 10: 150, 11: 180, 12: 200, 13: 250, 14: 300, 15: 400, 16: 500, 17: 600 }, bike: { 1: 400, 2: 900, 3: 1400, 4: 2000, 5: 3500 } };
 export const SUIT = { 9: [11, 7], 10: [4, 1], 11: [10, 6], 12: [1, 2], 13: [6, 7], 14: [6, 5], 15: [2, 1], 16: [6, 8], 17: [3, 2] }; // the colours such a helmet looks best in: the first and the second
 export const encode = look => PARTS.map(([id]) => look[id].toString(36)).join('');

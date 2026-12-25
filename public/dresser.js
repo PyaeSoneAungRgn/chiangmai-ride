@@ -5,7 +5,7 @@ import { bikeStill, bikeRider, headAt } from './bikes.js';
 import { OWNS } from './feel.js';
 import { shared } from './real.js';
 import { PARTS, PRICE, SUIT, PLAINLY, paints, anyLook } from './look.js';
-import { baht } from './jobs.js';
+import { coins, aloud } from './jobs.js';
 import { t as say } from './lang.js';
 const PAGES = [['helmet', 'Helmet'], ['rider', 'Rider'], ['scooter', 'Motorbike']], VIEW = { helmet: [1.67, -.12, 1.12], rider: [1.27, 0, 2.6], scooter: [.93, .02, 4.5] }; // height looked at, how far forward, distance
 const HATS = ['hatCol', 'second', 'pattern', 'visor'], TALL = { 6: 1, 8: 1, 9: .5, 10: .8, 11: .9, 13: 1, 15: 1.2, 16: .5, 17: 1 }, LAMP = 15, make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (tag === 'button') e.type = 'button'; return e; };
@@ -28,8 +28,8 @@ export class Dresser {
   }
   get trial() { const id = { helmet: 'hat', scooter: 'bike' }[this.page]; return id && !this.shop.has(id, this.on[id]) ? { id, n: this.on[id], price: this.shop.price(id, this.on[id]) } : null; } // what is only tried on, on this page
   offer() { // below the picture: what it costs, or how much is missing
-    const q = this.trial, box = this.$('dressBuy'), have = this.shop.purse(); this.$('dressPurse').textContent = baht(have); box.hidden = !q && !this.glad; this.$('dressAny').hidden = !box.hidden; box.textContent = ''; box.classList.toggle('glad', !q && !!this.glad); if (box.hidden) return; const t = make('div'); box.append(t); if (!q) { t.append(make('b', '', this.glad), make('span', '', say('It’s yours!'))); return; }
-    const less = q.price - have, b = make('button', 'main', less > 0 ? say('Earn baht') : say('Buy for {0}', baht(q.price))); b.dataset.pick = 'buy'; t.append(make('b', '', less > 0 ? say('{0}, {1}', this.shop.name(q.id, q.n), baht(q.price)) : this.shop.name(q.id, q.n)), make('span', '', less > 0 ? say('{0} more to go.', baht(less)) : say('You have {0}.', baht(have)))); if (less > 0) { const m = make('i'); m.style.setProperty('--k', have / q.price * 100 + '%'); t.append(m); }
+    const q = this.trial, box = this.$('dressBuy'), have = this.shop.purse(); const purse = this.$('dressPurse'); purse.textContent = coins(have); purse.setAttribute('aria-label', aloud(have)); box.hidden = !q && !this.glad; this.$('dressAny').hidden = !box.hidden; box.textContent = ''; box.classList.toggle('glad', !q && !!this.glad); if (box.hidden) return; const t = make('div'); box.append(t); if (!q) { t.append(make('b', '', this.glad), make('span', '', say('It’s yours!'))); return; }
+    const less = q.price - have, b = make('button', 'main', less > 0 ? say('Earn coins') : say('Buy for {0}', coins(q.price))); b.dataset.pick = 'buy'; t.append(make('b', '', less > 0 ? say('{0}, {1}', this.shop.name(q.id, q.n), coins(q.price)) : this.shop.name(q.id, q.n)), make('span', '', less > 0 ? say('{0} more to go.', coins(less)) : say('You have {0}.', coins(have)))); if (less > 0) { const m = make('i'); m.style.setProperty('--k', have / q.price * 100 + '%'); t.append(m); }
     b.onclick = () => { if (less > 0) { this.earn(); return; } if (this.shop.buy(q.id, q.n)) { this.glad = this.shop.name(q.id, q.n); this.keep(); this.draw(); } }; box.append(b);
   }
   draw() {
@@ -38,7 +38,7 @@ export class Dresser {
     const show = page => PARTS.filter(p => p[3] === page).sort((a, b) => (b[0] === 'bike') - (a[0] === 'bike')); for (const [id, title, list] of show(this.page)) {
       if (id === 'second' && !this.twoTone(look) || id === 'visor' && [2, 10].includes(look.hat) || id === 'pattern' && PLAINLY.has(look.hat)) continue; let g; const group = name => { g = make('div', list[0][1] ? 'paints' : 'kinds'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', say(name)); box.append(make('p', 'lab', say(name)), g); }; group(title);
       list.forEach(([name, col], n) => {
-        const dear = !this.shop.has(id, n); if (id === 'hat' && PRICE.hat[n] && !PRICE.hat[n - 1]) group('Helmets to buy'); const b = make('button', dear ? 'dear' : '', col ? '' : say(name)); b.dataset.pick = id + n; b.setAttribute('aria-pressed', look[id] === n); if (col) { b.style.setProperty('--c', col); b.setAttribute('aria-label', say(name)); b.title = say(name); } if (dear) b.append(make('small', '', baht(this.shop.price(id, n)))); b.onclick = () => this.choose(id, n); g.append(b);
+        const dear = !this.shop.has(id, n); if (id === 'hat' && PRICE.hat[n] && !PRICE.hat[n - 1]) group('Helmets to buy'); const b = make('button', dear ? 'dear' : '', col ? '' : say(name)); b.dataset.pick = id + n; b.setAttribute('aria-pressed', look[id] === n); if (col) { b.style.setProperty('--c', col); b.setAttribute('aria-label', say(name)); b.title = say(name); } if (dear) b.append(make('small', '', coins(this.shop.price(id, n)))); b.onclick = () => this.choose(id, n); g.append(b);
       }); if (id === 'bike') box.append(this.facts(look.bike));
     }
     this.offer(); if (was) document.querySelector(`#dress [data-pick="${was}"]`)?.focus({ preventScroll: true }); this.soon();
