@@ -4,6 +4,7 @@ import { Path, F } from './city.js';
 import { Build } from './models.js';
 import { Friends } from './friends.js';
 import { RIDES } from './rides.js';
+import { Boards } from './boards.js';
 import { FEEL } from './feel.js';
 import { coins, aloud } from './jobs.js';
 import { t as say, nm, teach, thai } from './lang.js';
@@ -37,9 +38,10 @@ export const nth = n => thai() ? 'ที่ ' + n : n + (['st', 'nd', 'rd'][n - 
 export const prize = (km, place) => five((30 + 12 * km) * [1.5, 1, .6, .3][Math.min(place, 4) - 1]);
 
 export class Races {
-  constructor(o) { // o: {city, scene, mat, world, locals, store, sound, st, opt, sights, calm, $, el, jobs, under, tumble, bits, far, naughty(), fast() how fast the player's motorbike is next to the first one, at() where the player is, path(), cars() the traffic, small(t), clear(x, z, r) takes traffic away, sunk(e), on(e, along) a stop, go(stop, place) sets the directions, end() ends them, start(plan) puts the player there, toast, open(id), close()}
+  constructor(o) { // o: {city, scene, mat, world, locals, store, sound, st, opt, sights, calm, $, el, jobs, under, tumble, bits, far, naughty(), fast() how fast the player's motorbike is next to the first one, at() where the player is, path(), cars() the traffic, small(t), clear(x, z, r) takes traffic away, sunk(e), paved(x, z, y) metres from the paving, asks(p, e) a street that has to be steered for, on(e, along) a stop, go(stop, place) sets the directions, end() ends them, start(plan) puts the player there, toast, open(id), close()}
     Object.assign(this, o); this.best = o.store.get('races', {}); this.race = null; this.tag = ''; this.sure = 0; this.plans = new Map(); this.things = [];
     this.gang = new Friends({ scene: o.scene, mat: o.mat, under: o.under, calm: o.calm, tumble: o.tumble }); this.gang.hit = (f, how) => this.knock(f, how); // the other riders are shown the way friends are
+    this.boards = new Boards({ scene: o.scene, mat: o.mat, city: o.city, world: o.world, sound: o.sound, day: o.day, paved: o.paved, asks: o.asks });
   }
   get live() { return !!this.race && this.race.phase !== 'end'; }
   get held() { return this.race?.phase === 'grid'; } // nobody moves before "Go!"
@@ -101,7 +103,7 @@ export class Races {
       const n = this.place(); if (n < R.was && this.st.time > (R.rang || 0) && !R.done) { R.rang = this.st.time + 3; this.sound.gain(); } R.was = n;
     } else if (R.party > 0) { const v = this.st.v, L = .3 + .7 * this.day(); R.party -= dt; if ((R.puff = (R.puff || 0) - dt) < 0) { R.puff = .09; for (const s of [-1, 1]) this.bits.burst('paper', 8, me.x + me.dx * (4 + v * .3) + me.dz * s * 3.2, me.y + 2.6, me.z + me.dz * (4 + v * .3) - me.dx * s * 3.2, me.dx * v * .74 - me.dz * s * 1.3, 1.6, me.dz * v * .74 + me.dx * s * 1.3, 2, L); } }
     if (R.phase !== 'end') { } else if (!R.told) { if ((R.wait -= dt) < 0) { R.told = true; this.open('raceEnd'); } } else if (Math.hypot(R.gate.x - me.x, R.gate.z - me.z) > 330) { this.quit(); return; }
-    for (const r of R.riders) this.move(r, dt); if (R.meet) this.greet(); this.tidy(me);
+    for (const r of R.riders) this.move(r, dt); if (R.meet) this.greet(); this.boards.step(me, this.st.route?.race ? this.st.route : null, dt); this.tidy(me);
   }
   draw(cam, high) { if (this.race) this.gang.step(cam, high); } // also while the game is paused
   beyond({ x, z }) { const f = this.race.gate, ax = x - f.x, az = z - f.z, d = ax * f.dx + az * f.dz; return Math.abs(ax * f.dz - az * f.dx) < f.half + 4 && d > -.9 && d < 14; }
@@ -113,7 +115,7 @@ export class Races {
   leave(quiet) { if (!this.race) return; this.quit(); if (!quiet) this.toast(say('You left the race. Next time!')); }
   press() { if (this.sure) this.leave(); else { this.sure = 3; this.tag = say('Give up?'); } } // End, tapped twice
   quit() { // it is over, or the ride starts somewhere else
-    const R = this.race; if (!R) return; this.race = null; this.tag = ''; this.sure = 0; for (const r of R.riders) this.gang.drop(r.f.id); for (const t of this.things) this.toss(t); this.things = []; this.end(); this.big(''); this.hud();
+    const R = this.race; if (!R) return; this.race = null; this.tag = ''; this.sure = 0; for (const r of R.riders) this.gang.drop(r.f.id); for (const t of this.things) this.toss(t); this.things = []; this.boards.clear(); this.end(); this.big(''); this.hud();
   }
   // ---- what stands at the start and the finish
   gate() { // the finish, built when the player comes near

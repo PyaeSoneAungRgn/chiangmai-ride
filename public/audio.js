@@ -54,6 +54,7 @@ export class Sound {
   ring(f, vol, len, wait = 0, type = 'sine') { if (!this.ctx) return; const c = this.ctx, t = c.currentTime + wait, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0005, t + len); o.connect(g).connect(this.fx); o.start(t); o.stop(t + len + .02); }
   thud(k) { this.hiss(.5 * k, .16, 420, 70); this.ring(62, .35 * k, .16); }
   scrape(k) { this.hiss(.1 * k, .12, 2600, 1700, 'bandpass'); }
+  skid(k) { this.hiss(.075 * k, .2, 1750, 1250, 'bandpass'); } // the back tyre, braking hard
   splash() { this.hiss(.5, .9, 1800, 260); this.hiss(.22, 1.3, 3800, 900, 'bandpass', .08); }
   crash(k, kind) { this.hiss(.75 * k, .4, kind === 'tree' ? 1100 : 3200, 90); this.ring(55, .6 * k, .28); if (kind === 'tree' || kind === 'bank') { this.hiss(.18 * k, .7, 4200, 2200, 'bandpass', .05); return; } for (const [f, l] of [[311, .5], [523, .38], [829, .3], [1370, .2]]) this.ring(f * (.95 + Math.random() * .1), .06 * k, l, 0, 'triangle'); if (kind === 'car') this.hiss(.16 * k, .5, 6500, 3200, 'highpass', .05); }
   honk(small) { for (const w of [0, .24]) for (const f of small ? [620] : [392, 494]) this.beep(f, w, w ? .34 : .13, small ? .035 : .045); }

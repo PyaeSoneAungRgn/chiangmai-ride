@@ -91,10 +91,10 @@ export class City {
     for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (const e of this.cells.get(key(cx + i, cz + j)) || []) { if (ok && !ok(e)) continue; let L = 0; for (let k = this.at[e]; k < this.at[e + 1] - 1; k++) { const ux = X[k + 1] - X[k], uz = Z[k + 1] - Z[k], q = ux * ux + uz * uz, t = q ? clamp(((x - X[k]) * ux + (z - Z[k]) * uz) / q, 0, 1) : 0, d = Math.hypot(X[k] + ux * t - x, Z[k] + uz * t - z), l = Math.sqrt(q); if (d < best) { best = d; r = { e, d, along: L + l * t, dx: ux / l, dz: uz / l, x: X[k] + ux * t, z: Z[k] + uz * t }; } L += l; } } return r;
   }
   // ---- choices at a junction, from the road the rider is on
-  exits(e, v) {
+  exits(e, v, any) { // any: one-way streets from the wrong end too
     const D = this.leave(e, v), x = -D[0], z = -D[1], P = this.pair(v), out = []; for (const o of new Set(this.around(v))) {
-      if (o === e || (this.f[o] & ONE && this.a[o] !== v)) continue; const [a, b] = this.leave(o, v), turn = Math.atan2(x * b - z * a, x * a + z * b), way = this.a[o] === v ? 1 : -1; // turn: + is right
-      out.push({ e: o, way, turn, score: Math.cos(turn) + (this.n[o] >= 0 && this.n[o] === this.n[e] ? .35 : 0) - Math.max(0, this.c[o] - this.c[e]) * .13 + (P.get(e) === o ? .5 : 0) - (this.c[o] > 5 ? .5 : 0) - (this.f[o] & SHUT ? 2 : 0) - (this.f[o] & LINK && !(this.f[e] & LINK) ? .35 : 0) });
+      const against = !!(this.f[o] & ONE) && this.a[o] !== v; if (o === e || against && !any) continue; const [a, b] = this.leave(o, v), turn = Math.atan2(x * b - z * a, x * a + z * b), way = this.a[o] === v ? 1 : -1; // turn: + is right
+      out.push({ e: o, way, turn, against, score: Math.cos(turn) - (against ? .6 : 0) + (this.n[o] >= 0 && this.n[o] === this.n[e] ? .35 : 0) - Math.max(0, this.c[o] - this.c[e]) * .13 + (P.get(e) === o ? .5 : 0) - (this.c[o] > 5 ? .5 : 0) - (this.f[o] & SHUT ? 2 : 0) - (this.f[o] & LINK && !(this.f[e] & LINK) ? .35 : 0) });
     } return out.sort((p, q) => q.score - p.score);
   }
   // ---- directions: the quickest legal way from one point on the road to another
@@ -137,7 +137,7 @@ export class Path {
   soft(s) { // no corner tighter than a scooter can ride
     const Q = this.R, a = Math.max(2, Math.floor((s - 26) / STEP), Math.ceil((this.keep || 0) / STEP) + 2), b = Math.min(Q.length - 3, Math.ceil((s + 26) / STEP)); for (let n = 0; n < 24; n++) { let worst = 0; for (let i = a; i <= b; i++) worst = Math.max(worst, Math.abs(bendAt(Q, i))); if (worst < .5) return; for (let i = a; i <= b; i++) { const p = Q[i - 1], q = Q[i], r = Q[i + 1]; q[0] += ((p[0] + r[0]) / 2 - q[0]) * .5; q[2] += ((p[2] + r[2]) / 2 - q[2]) * .5; } }
   }
-  extend(to, pick) { while (this.L < to && !this.done) { const p = this.plan.at(-1), X = this.city.exits(p.e, p.node), o = pick(X, p); p.exits = X; if (!o) { this.done = true; break; } p.out = o.e; this.add(o.e, o.way); } }
+  extend(to, pick) { while (this.L < to && !this.done) { const p = this.plan.at(-1), X = this.city.exits(p.e, p.node, p.way < 0 && this.city.f[p.e] & ONE), o = pick(X, p); /* whoever rides against a one-way street can go on that way */ p.exits = X; if (!o) { this.done = true; break; } p.out = o.e; this.add(o.e, o.way); } }
   trim(i) { // forget everything after road i, and straighten its end again
     const p = this.plan[i]; if (i === this.plan.length - 1 && !p.tail) return; this.plan.length = i + 1; this.done = false; if (p.tail) { const t = p.tail, R = this.raw; while (R.length && R.at(-1)[4] >= t[0][4] - .001) R.pop(); R.push(...t); this.L = t.at(-1)[4]; this.R.length = Math.min(this.R.length, Math.floor(t[0][4] / STEP) + 1); this.dirty = Math.max((this.keep || 0) + 8, t[0][4] - 28); p.tail = null; } else { this.cut(Math.min(this.L, p.s1)); this.dirty = Math.max((this.keep || 0) + 8, this.L - 28); } p.s1 = this.L; p.exits = p.out = undefined; this.fit(this.dirty);
   }
