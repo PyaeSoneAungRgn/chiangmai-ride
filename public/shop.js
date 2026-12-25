@@ -6,7 +6,7 @@ teach({
   'Motorbike': 'มอเตอร์ไซค์', 'Colour': 'สีรถ', 'City scooter': 'สกู๊ตเตอร์', 'Cub': 'รถคับ', 'Big scooter': 'บิ๊กสกู๊ตเตอร์', 'Trail bike': 'รถวิบาก', 'Roadster': 'รถคลาสสิก', 'Sport bike': 'สปอร์ตไบค์', 'Durian': 'ทุเรียน', 'Straw hat': 'งอบ', 'Shark': 'ฉลาม', 'Songkran bucket': 'ถังสงกรานต์', 'Unicorn': 'ยูนิคอร์น', 'Panda': 'แพนด้า', 'Sky lantern': 'โคมลอย', 'Astronaut': 'นักบินอวกาศ', 'Naga': 'พญานาค',
   'Helmets to buy': 'หมวกในร้าน', '{0} helmet': 'หมวก{0}', 'Buy for {0}': 'ซื้อ {0}', 'You have {0}.': 'คุณมี {0}', '{0} more to go.': 'ขาดอีก {0}', 'Earn coins': 'หาทริปคอยน์', 'It’s yours!': 'เป็นของคุณแล้ว!', '{0}, {1}': '{0} {1}', 'Speed': 'ความเร็ว', 'Pull': 'แรงดึง', 'Bends': 'เข้าโค้ง',
   'Easy and friendly.': 'ขี่ง่าย เป็นกันเอง', 'Light, and it turns on a coin.': 'เบา เลี้ยวคล่อง', 'Smooth, with room to sit back.': 'นุ่ม นั่งสบาย', 'It doesn’t mind leaving the road.': 'ลงทางดินก็ไม่หวั่น', 'A deep, strong pull.': 'แรงดี เสียงทุ้ม', 'The fastest of them all.': 'เร็วที่สุดในร้าน',
-  '{0}: you can buy it now.': '{0} ซื้อได้แล้ว', '{0}: {1} more to go.': '{0} ขาดอีก {1}', 'Spend it on helmets and motorbikes': 'เอาไปซื้อหมวกและมอเตอร์ไซค์', 'See the shop': 'ไปที่ร้าน',
+  '{0}: you can buy it now.': '{0} ซื้อได้แล้ว', '{0}: {1} more to go.': '{0} ขาดอีก {1}', 'Spend them on helmets and motorbikes': 'เอาไปซื้อหมวกและมอเตอร์ไซค์', 'See the shop': 'ไปที่ร้าน',
 });
 const ALL = Object.entries(PRICE).flatMap(([id, L]) => Object.entries(L).map(([n, price]) => ({ id, n: +n, price, key: id + n }))).sort((a, b) => a.price - b.price);
 export class Shop {
