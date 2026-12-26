@@ -1,15 +1,17 @@
-// Turning into another street. The rider holds left or right and the bike does what a good rider would do: it finds the street that is meant, brakes as late and as
-// hard as the corner needs, leans in, and comes out in the lane of the new street. It never turns by itself: without the arrow the bike stays on its road.
+// Turning into another street. One press on left or right before a corner is enough, holding it works too, and the bike does what a good rider would do: it finds the
+// street that is meant, brakes as late and as hard as the corner needs, leans in, and comes out in the lane of the new street. The other arrow calls it off. It never
+// turns by itself: without a press the bike stays on its road.
 import { F, Path } from './city.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), Q = {}, N = {};
 // How likely it is that a street is the one that is meant, and how many seconds the arrow has to be held until that is certain. asked: the directions ask for it,
 // against: it is one-way and comes out here, stub: a dead end of a few metres
-const LIKELY = { asked: 4, street: 0, against: -.5, alley: -1.2, stub: -2.4 }, SURE = { asked: .1, street: .36, against: .5, alley: .6, stub: .75 };
+const LIKELY = { asked: 4, street: 0, against: -.5, alley: -.8, stub: -2.4 }, SURE = { asked: .09, street: .09, against: .2, alley: .11, stub: .45 }, RACE = { asked: .09, street: .66, against: .8, alley: .9, stub: 1.05 }; // RACE: in a race only the race's own streets are easy to get into, since a wrong one costs the race. The same goes for the street before the one that the directions want
 
 export class Corners {
-  constructor(o) { Object.assign(this, o); this.ways = new Map(); this.clear(); } // o: {city, st, P where the bike is, path(), feel() how the vehicle drives, plain(p, o) is it a proper street, riders() others in a race, out(x, z) metres from the paving}
-  clear() { this.side = 0; this.t = this.gap = this.odd = 0; this.pick = null; } // side: where the arrow points, t: for how long, gap: seconds since it was let go
+  constructor(o) { Object.assign(this, o); this.ways = new Map(); this.was = this.fuss = 0; this.lately = this.heard = -9; this.still = false; this.clear(); } // o: {city, st, P where the bike is, path(), feel() how the vehicle drives, plain(p, o) is it a proper street, riders() others in a race, out(x, z) metres from the paving}
+  clear() { this.side = 0; this.t = this.gap = this.odd = 0; this.pick = null; this.kept = this.over = false; } // side: where the arrow points, t: for how long, gap: seconds since it was let go, kept: it was let go and still counts, fuss: how many presses there were in the last few seconds
+  get race() { return !!this.st.route?.race; }
   get sure() { return this.pick && this.t >= this.pick.sure ? this.pick : null; } // the street it will turn into now
   // ---- which street
   streets(side) { // all of them to that side, from the corner the bike has just reached to those a few seconds away
@@ -23,10 +25,19 @@ export class Corners {
     }
     return L.filter(c => c.kind !== 'against' || !L.some(q => (q.kind === 'street' || q.kind === 'asked') && q.i > c.i && q.d - c.d < 45 && Math.abs(wrap(q.o.turn - c.o.turn)) < .6)); // the lanes of a wide road that come towards the rider: those that go the right way follow a few metres on
   }
+  near() { // whoever is in the way: how many metres ahead, and how many seconds until the bike has caught up
+    const { st, P } = this; let d = st.block, v = st.slow || 0; for (const r of this.riders()) { const x = r.x - P.x, z = r.z - P.z, f = x * P.dx + z * P.dz; if (f > 0 && f < d && Math.abs(z * P.dx - x * P.dz) < r.wide + .7 && Math.abs(r.y - P.y) < 3) { d = f; v = r.v; } } return [d, d > 90 ? 99 : d < 8 + st.v * .35 ? 0 : (d - 5) / Math.max(.1, st.v - v)];
+  }
+  get ends() { const p = this.path(); return p.done && p.L - this.st.s < 14 + this.st.v * 2; } // the road itself ends just ahead: whoever steers there means a street
+  busy(side) { // for now a press means something else: round somebody slower, or back from the other half of the road or a lane on the far side
+    const { st } = this, path = this.path(), h = path.half(st.s), room = h - side * st.off - 1; if (this.ends || this.odd > 1.1) return false;
+    if (this.city.f[path.edge(st.s)] & F.ONE) this.over = room > (this.over ? 2.6 : 4.2); else this.over = side < 0 && st.off > (this.over ? path.laneOff(st.s, this.feel().lane) + .8 : .3);
+    return this.over || (side > 0 || room > 1.2) && this.near()[1] < (side > 0 ? 2.4 : 1.5);
+  }
   doubt(side) { // seconds more to hold when a press may well mean something else
-    const { st, P, city: C } = this, path = this.path(), h = path.half(st.s), reach = 7 + st.v * 1.4; let near = st.block; for (const r of this.riders()) { const x = r.x - P.x, z = r.z - P.z, f = x * P.dx + z * P.dz; if (f > 0 && f < near && Math.abs(z * P.dx - x * P.dz) < r.wide + .7 && Math.abs(r.y - P.y) < 3) near = f; }
-    const room = side < 0 ? h + st.off - 1 : (C.f[path.edge(st.s)] & F.ONE ? h - 1 : -.2) - st.off; // metres it can still move over to that side
-    return Math.max(near < reach ? .9 : 0, clamp((room - 1) * (st.route ? .3 : .12), side < 0 && room < .8 ? -.2 : 0, .9), path.curve(st.s + 3 + st.v * .5) * side > .012 ? .4 : 0); // round somebody slower, over to another lane, along a bend
+    const { st } = this, path = this.path(), h = path.half(st.s), one = this.city.f[path.edge(st.s)] & F.ONE, room = side < 0 ? h + st.off - 1 : (one ? h - 1 : -.2) - st.off, bend = path.curve(st.s + 3 + st.v * .5) * side > .012; // room: metres it can still move over to that side
+    if (this.race) return Math.max(this.near()[0] < 7 + st.v * 1.4 ? .9 : 0, clamp((room - 1) * .3, side < 0 && room < .8 ? -.2 : 0, .9), bend ? .4 : 0);
+    return this.ends ? 0 : Math.max(bend ? .4 : 0, this.busy(side) || side !== this.was && st.time - this.lately < 1.2 ? .2 : 0) + clamp((this.fuss - 1.2) * .25, 0, .8); // along a bend, straight again after steering the other way, or somebody who steers all the time
   }
   // ---- how it gets round
   able(u) { // braking and cornering in m/s2 and the tightest bend in metres: from u = 0, a normal corner, to u = 1, the very last moment
@@ -49,15 +60,17 @@ export class Corners {
     c.v = Math.sqrt(c.low * c.low + 2 * brake * Math.max(0, t - R * tan)); c.brake = this.able(c.u).brake * 1.1; c.go = this.reach(v, c, c.u) >= t - .1 || path.done && path.L - st.s < 3.3; return c; // where the old road ends it has to begin, however wide the new one is
   }
   aim(side, dt) { // called for every picture. What to do for the street the rider steers for: {go: lean in now, v: no faster than this, brake: how hard to slow down}, or null
-    const st = this.st, g = st.guide?.turn; if (st.route && g?.p) this.last = { e: g.e, node: g.p.node, at: st.time }; // the street is asked for at this very corner: it may have another end
-    const still = st.hold < 0; if (still && !st.route) { this.clear(); return null; } // still holding on after the last corner: that only counts for a street the directions ask for
-    if (side) { if (side !== this.side) { this.clear(); this.side = side; this.odd = this.doubt(side); } this.t += dt; this.gap = 0; } else if (!this.side) return null;
-    else { this.gap += dt; if (!this.pick || this.t < this.pick.sure || this.gap > (this.pick.kind === 'asked' ? .8 : .16)) { this.clear(); return null; } } // let go just before the corner: where the directions ask for it, it still counts
+    const st = this.st, g = st.guide?.turn, race = this.race, hold = race || g && g.dir === (side || this.side) && g.d < 30 + st.v * 4.5 ? RACE : SURE; if (st.route && g?.p) this.last = { e: g.e, node: g.p.node, at: st.time }; // the street is asked for at this very corner: it may have another end
+    if (st.time - this.heard > .3) this.clear(); this.heard = st.time; // a fall, a stop or a break came in between: whatever was pressed before is forgotten
+    const still = (this.still || st.hold < 0) && !(this.path().done && this.path().L - st.s < 16); if (still && !st.route) { this.clear(); return null; } // not let go since the last corner: that only counts for a street the directions ask for
+    if (side) { if (side !== this.side) { const off = this.kept ? .4 : 0; this.clear(); this.side = side; this.fuss *= Math.exp((this.lately - st.time) / 6); this.odd = this.doubt(side) + off; this.fuss++; } else if (!race && this.busy(side)) this.odd += dt; this.t += dt; this.gap = 0; this.was = side; this.lately = st.time; } // the other arrow calls it off, and only held on it asks for a street itself
+    else if (!this.side) return null;
+    else { const p = this.pick; if (!this.gap) this.kept = !!p && this.t >= p.sure && (p.kind === 'asked' || !race) && p.t < Math.max(p.need + st.v, st.v * 2 + 3); this.gap += dt; if (!p || !this.kept || this.gap > 5) { this.clear(); return null; } } // let go: one press is enough when the corner is close
     const was = this.pick, firm = was && this.t >= was.sure; let best = null, top = -2; for (const c of this.streets(this.side)) {
       if (still && c.kind !== 'asked') continue; if (firm && (c.o.e !== was.o.e || c.p.node !== was.p.node)) continue; this.fit(c); if (c.late) continue; const asked = c.kind === 'asked', s = Math.max(0, c.t) / Math.max(6, st.v) + Math.min(this.t, .6), early = asked ? Math.max(0, s - 2.6) / .45 : Math.max(0, s - 1.3) / .8; // seconds to go when the arrow was pressed
-      c.sure = SURE[c.kind] + (asked ? 0 : this.odd + (st.route ? .3 : 0)); const score = firm ? 9 : LIKELY[c.kind] - early * early / 2 - c.u * c.u * .6 - .15 * (c.i - this.path().plan.indexOf(this.path().item(st.s))); if (score > top) { top = score; best = c; }
+      c.sure = hold[c.kind] + (asked ? 0 : this.odd); const score = firm ? 9 : LIKELY[c.kind] - early * early / 2 - (race ? c.u * c.u * .6 : 0) - .15 * (c.i - this.path().plan.indexOf(this.path().item(st.s))); if (score > top) { top = score; best = c; }
     }
-    this.pick = best; if (still && !best) this.t = 0; if (!best || best.kind === 'asked') return best; return this.gap ? null : this.t >= best.sure || this.t >= best.sure - (st.route ? .15 : .3) && best.th > .6 && (best.go || best.u > .4) ? best : null; // a street that nobody asked for has to wait until it is certain, unless it is now or never: moving to the side must not slow the bike down
+    this.pick = best; if (still && !best) this.t = 0; if (!best || best.kind === 'asked') return best; return this.t >= best.sure || (race ? this.t >= best.sure - .15 : this.odd < .13) && best.th > .6 && (best.go || best.u > .4) ? best : null; // a street that nobody asked for has to wait until it is certain, unless it is now or never: moving to the side must not slow the bike down
   }
   // ---- round the corner
   step(t, dt, cap) { // t: the corner being ridden, cap: the speed the rider asks for. Gives back {k: how tightly to turn, + to the right, v: the speed to go for, brake, left: how far round it still has to go}

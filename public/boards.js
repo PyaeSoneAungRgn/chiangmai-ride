@@ -1,4 +1,4 @@
-// Arrow boards for a race. They stand behind the next corners of the way and point into the street it goes into, so that nobody has to look for it at full speed.
+// Arrow boards. Where the directions or a race turn off, one stands behind the corner and points into the street, so that nobody has to look for it at full speed.
 import * as THREE from 'three';
 import { F, Path } from './city.js';
 import { Build } from './models.js';
@@ -12,11 +12,13 @@ export class Boards {
       const a = S[k], v = a.way > 0 ? C.b[a.e] : C.a[a.e], p = { e: a.e, way: a.way, node: v }, o = this.asks(p, S[k + 1].e); if (o && !(C.f[o.e] & (F.RAISED | F.BRIDGE | F.SUNK)) && Math.hypot(C.nx[v] - me.x, C.nz[v] - me.z) < SEEN) L.push({ key: v + ':' + o.e, p, o }); if (k > way.i) m += C.len[a.e];
     } return L;
   }
-  step(me, way, dt) { // way: the directions, {steps, i}
-    for (const b of this.all) { if (!b.fell && Math.hypot(b.x - me.x, b.z - me.z) < 1.5 && Math.abs(b.y - me.y) < 2) { b.fell = .01; this.sound.thud(.5); } if (b.fell && b.fell < 1) { b.fell = Math.min(1, b.fell + b.fell * 5 * dt + dt); b.tip.rotation.x = -1.5 * b.fell; } } // somebody rode into it
-    if ((this.wait -= dt) > 0) return; this.wait = .4; const want = this.next(me, way); for (const c of want) {
-      if (this.full.has(c.key) || this.all.some(b => b.key === c.key)) continue; let b = this.all.find(b => !want.some(q => q.key === b.key) && ((b.x - me.x) * me.dx + (b.z - me.z) * me.dz < -5 || Math.hypot(b.x - me.x, b.z - me.z) > SEEN)); if (!b && this.all.length > 2) continue;
-      const at = this.spot(c); if (!at) { this.full.add(c.key); continue; } b ||= this.make(); Object.assign(b, at, { key: c.key, fell: 0 }); b.g.position.set(at.x, at.y, at.z); b.g.rotation.y = at.h; b.tip.rotation.x = 0; b.face.rotation.z = c.o.turn < 0 ? Math.PI : 0; b.face.material.color.setScalar(.45 + .5 * this.day());
+  step(me, way, dt) { // way: the directions, {steps, i}, or null
+    for (const b of this.all) { if (b.key && !b.fell && Math.hypot(b.x - me.x, b.z - me.z) < 1.5 && Math.abs(b.y - me.y) < 2) { b.fell = .01; this.sound.thud(.5); } if (b.fell && b.fell < 1) { b.fell = Math.min(1, b.fell + b.fell * 5 * dt + dt); b.tip.rotation.x = -1.5 * b.fell; } } // somebody rode into it
+    if ((this.wait -= dt) > 0) return; this.wait = .4; const want = this.next(me, way);
+    for (const b of this.all) if (b.key && !want.some(c => c.key === b.key) && ((b.x - me.x) * me.dx + (b.z - me.z) * me.dz < -5 || Math.hypot(b.x - me.x, b.z - me.z) > 60)) { b.key = ''; b.g.visible = false; } // passed, or the way goes somewhere else now
+    for (const c of want) {
+      if (this.full.has(c.key) || this.all.some(b => b.key === c.key)) continue; let b = this.all.find(b => !b.key); if (!b && this.all.length > 2) continue;
+      const at = this.spot(c); if (!at) { this.full.add(c.key); continue; } b ||= this.make(); Object.assign(b, at, { key: c.key, fell: 0 }); b.g.position.set(at.x, at.y, at.z); b.g.rotation.y = at.h; b.g.visible = true; b.tip.rotation.x = 0; b.face.rotation.z = c.o.turn < 0 ? Math.PI : 0; b.face.material.color.setScalar(.45 + .5 * this.day());
     }
   }
   spot({ p, o }) { // on the kerb across the corner, where whoever comes along the old road looks at it
